@@ -73,6 +73,7 @@ object Planner {
         appContext?.let {
             com.progresspal.app.DayWidget.refresh(it)
             com.progresspal.app.AzanScheduler.schedule(it) // Fajr plan time may have changed
+            com.progresspal.app.SleepAlarm.schedule(it) // Sleep plan end may have changed
         }
     }
 
