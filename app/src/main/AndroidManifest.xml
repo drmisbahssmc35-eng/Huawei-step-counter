@@ -15,6 +15,14 @@
     <!-- Lets the app see Simple Time Tracker (Android 11+ package visibility) to sync with it. -->
     <queries>
         <package android:name="com.razeeman.util.simpletimetracker" />
+        <!-- Arthroscopy Master: Bengali text-to-speech and opening YouTube / Google links -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <application
