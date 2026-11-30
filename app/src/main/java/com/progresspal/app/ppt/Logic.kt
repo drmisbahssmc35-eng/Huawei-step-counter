@@ -36,6 +36,30 @@ class Tree(nodes: List<Node>) {
         }
     }
 
+    private val doneCache = HashMap<Long, Long?>()
+
+    /**
+     * When the item reached 100%: a leaf's tick time; a parent's latest child completion.
+     * Null while not complete. Leaves ticked before times were recorded fall back to their end time.
+     */
+    fun completedAt(n: Node): Long? = doneCache.getOrPut(n.id) {
+        val k = kids(n.id)
+        if (k.isEmpty()) {
+            if (n.done) n.doneAt ?: n.endMs else null
+        } else {
+            val times = k.map { completedAt(it) }
+            if (times.any { it == null }) null else times.maxOf { it!! }
+        }
+    }
+
+    /** The project an item belongs to (the item itself for a project). */
+    fun root(n: Node): Node {
+        var c = n
+        while (true) {
+            c = c.parentId?.let { byId[it] } ?: return c
+        }
+    }
+
     fun overall(): Float {
         val projects = kids(null)
         return if (projects.isEmpty()) 0f else projects.map { progress(it) }.average().toFloat()
@@ -83,14 +107,26 @@ fun addTo(startMs: Long, field: Int, amount: Int): Long =
 
 // ---- Formatting -------------------------------------------------------------------------
 
-/** DD:HH:MM:SS (days:hours:minutes:seconds). Locale.US keeps digits as 0-9 on every device. */
+/** "3d 04h 25m 10s" — every number carries its unit. Locale.US keeps digits as 0-9 on every device. */
 fun formatDhms(ms: Long): String {
     val t = maxOf(0L, ms) / 1000
     val d = t / 86400
     val h = (t % 86400) / 3600
     val m = (t % 3600) / 60
     val s = t % 60
-    return String.format(Locale.US, "%02d:%02d:%02d:%02d", d, h, m, s)
+    return if (d > 0) String.format(Locale.US, "%dd %02dh %02dm %02ds", d, h, m, s)
+    else String.format(Locale.US, "%02dh %02dm %02ds", h, m, s)
 }
 
 fun percentText(p: Float): String = String.format(Locale.US, "%d%%", Math.round(p * 100f))
+
+// ---- Project colours ---------------------------------------------------------------------
+
+/** Colours offered when creating a project (ARGB). */
+val projectPalette: List<Int> = listOf(
+    0xFF7C4DFF, 0xFF2979FF, 0xFF00B0FF, 0xFF00E676, 0xFFFFC400,
+    0xFFFF9100, 0xFFFF1744, 0xFFFF4081, 0xFFD500F9, 0xFF1DE9B6
+).map { it.toInt() }
+
+/** A project's colour: the chosen one, or an automatic pick from the palette. */
+fun colorOf(n: Node): Int = n.color ?: projectPalette[(n.id % projectPalette.size).toInt()]

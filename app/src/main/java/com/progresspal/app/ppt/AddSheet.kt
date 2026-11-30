@@ -3,7 +3,16 @@ package com.progresspal.app.ppt
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -75,19 +84,23 @@ private const val MANUAL = -2
 @Composable
 fun AddSheet(
     depth: Int,
+    initial: Node? = null,
     onDismiss: () -> Unit,
-    onSave: (title: String, startMs: Long, endMs: Long) -> Unit
+    defaultColor: Int = projectPalette[0],
+    onSave: (title: String, startMs: Long, endMs: Long, color: Int?) -> Unit
 ) {
     val ctx = LocalContext.current
     val presets = remember(depth) { presetsFor(depth) }
     val units = if (depth <= 1) customUnits.takeLast(1) else customUnits // projects/tasks: days only
 
-    var title by remember { mutableStateOf("") }
-    var startMs by remember { mutableLongStateOf(System.currentTimeMillis()) } // default: now
-    var choice by remember { mutableIntStateOf(0) }                           // preset index, CUSTOM or MANUAL
+    // Editing starts from the item's saved values; adding starts from "now".
+    var title by remember { mutableStateOf(initial?.title ?: "") }
+    var startMs by remember { mutableLongStateOf(initial?.startMs ?: System.currentTimeMillis()) }
+    var choice by remember { mutableIntStateOf(if (initial != null) MANUAL else 0) } // preset index, CUSTOM or MANUAL
     var customAmount by remember { mutableStateOf("") }
     var unitIdx by remember { mutableIntStateOf(units.lastIndex) }            // default unit: days
-    var manualEnd by remember { mutableLongStateOf(System.currentTimeMillis() + 86_400_000L) }
+    var color by remember { mutableIntStateOf(initial?.let { colorOf(it) } ?: defaultColor) }
+    var manualEnd by remember { mutableLongStateOf(initial?.endMs ?: (System.currentTimeMillis() + 86_400_000L)) }
 
     val endMs = when {
         choice >= 0 -> addTo(startMs, presets[choice].field, presets[choice].amount)
@@ -108,7 +121,7 @@ fun AddSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Text("Add ${levelNames[depth]}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text((if (initial == null) "Add " else "Edit ") + levelNames[depth], style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
 
             OutlinedTextField(
@@ -118,6 +131,35 @@ fun AddSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            if (depth == 0) {
+                Spacer(Modifier.height(16.dp))
+                Text("Bar colour", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    projectPalette.forEach { c ->
+                        val selected = c == color
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(c))
+                                .border(
+                                    width = if (selected) 3.dp else 0.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                    shape = CircleShape
+                                )
+                                .clickable { color = c },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
 
             Spacer(Modifier.height(16.dp))
             Text("Starts", style = MaterialTheme.typography.labelLarge)
@@ -179,10 +221,10 @@ fun AddSheet(
 
             Spacer(Modifier.height(20.dp))
             Button(
-                onClick = { onSave(title.trim(), startMs, endMs) },
+                onClick = { onSave(title.trim(), startMs, endMs, if (depth == 0) color else null) },
                 enabled = valid,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Save") }
+            ) { Text(if (initial == null) "Save" else "Save changes") }
         }
     }
 }

@@ -1,9 +1,14 @@
 package com.progresspal.app.ppt
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -34,6 +40,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,14 +66,32 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 
-private val AppColors = darkColorScheme(
+/** True while the app is in dark (night) mode; read by charts and cards that pick their own colours. */
+val LocalDark = staticCompositionLocalOf { true }
+
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF6A3DE8),
+    onPrimary = Color.White,
+    background = Color(0xFFF3F5FB),
+    onBackground = Color(0xFF161A2E),
+    surface = Color.White,
+    onSurface = Color(0xFF161A2E),
+    surfaceVariant = Color(0xFFE5E9F6),
+    onSurfaceVariant = Color(0xFF4F5776),
+    secondaryContainer = Color(0xFFDCD5FF),
+    onSecondaryContainer = Color(0xFF1F1147),
+    surfaceContainerLow = Color.White,
+    surfaceContainerHigh = Color(0xFFF7F8FD)
+)
+
+private val DarkColors = darkColorScheme(
     primary = Color(0xFF7C4DFF),
     onPrimary = Color.White,
-    background = Color(0xFF0F1220),
+    background = Color(0xFF090C18),
     onBackground = Color(0xFFECEFF8),
-    surface = Color(0xFF1A1F36),
+    surface = Color(0xFF141A2E),
     onSurface = Color(0xFFECEFF8),
-    surfaceVariant = Color(0xFF262C4A),
+    surfaceVariant = Color(0xFF1E2542),
     onSurfaceVariant = Color(0xFFA9B0CF),
     secondaryContainer = Color(0xFF3A3F72),
     onSecondaryContainer = Color.White
@@ -67,16 +100,27 @@ private val AppColors = darkColorScheme(
 /** Project Progress Tracker inside Progress Pal. */
 @Composable
 fun PptScreen(onBack: () -> Unit) {
-    MaterialTheme(colorScheme = AppColors) {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(AppColors.background).safeDrawingPadding()) {
-            TrackerApp(onExit = onBack)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("ppt_settings", android.content.Context.MODE_PRIVATE) }
+    val systemDark = isSystemInDarkTheme()
+    var dark by remember { mutableStateOf(if (prefs.contains("dark")) prefs.getBoolean("dark", true) else systemDark) }
+    val colors = if (dark) DarkColors else LightColors
+    CompositionLocalProvider(LocalDark provides dark) {
+        MaterialTheme(colorScheme = colors) {
+            Box(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
+                TrackerApp(
+                    dark = dark,
+                    onToggleTheme = { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() },
+                    onExit = onBack,
+                )
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackerApp(vm: TrackerViewModel = viewModel(), onExit: () -> Unit = {}) {
+fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = viewModel(), onExit: () -> Unit = {}) {
     val nodes by vm.nodes.collectAsState()
     val path by vm.path.collectAsState()
     val tree = remember(nodes) { Tree(nodes) }
@@ -97,7 +141,15 @@ fun TrackerApp(vm: TrackerViewModel = viewModel(), onExit: () -> Unit = {}) {
         if (currentId != null && current == null) vm.back()
     }
 
-    BackHandler { if (path.isNotEmpty()) vm.back() else onExit() }
+    var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Node?>(null) }
+    var pendingDelete by remember { mutableStateOf<Node?>(null) }
+    var analyticsId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showTimeline by rememberSaveable { mutableStateOf(false) }
+
+    // Registered first, so it loses to the ones below: at the dashboard, back leaves to Progress Pal.
+    BackHandler { onExit() }
+    BackHandler(enabled = path.isNotEmpty()) { vm.back() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -110,207 +162,340 @@ fun TrackerApp(vm: TrackerViewModel = viewModel(), onExit: () -> Unit = {}) {
         if (uri != null) runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportJson().toByteArray()) } }
             .onSuccess { android.widget.Toast.makeText(ctx, "Backup saved", android.widget.Toast.LENGTH_SHORT).show() }
     }
+    // Registered later, so it wins: back from analytics returns to the item first.
+    BackHandler(enabled = analyticsId != null) { analyticsId = null }
+    BackHandler(enabled = showTimeline && analyticsId == null) { showTimeline = false }
 
-    var showAdd by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    val analyticsNode = analyticsId?.let { tree.byId[it] }
+    if (showTimeline && analyticsNode == null) {
+        TimelineScreen(
+            projects = tree.kids(null),
+            tree = tree,
+            now = now,
+            onBack = { showTimeline = false },
+            onOpen = { id ->
+                showTimeline = false
+                while (vm.path.value.isNotEmpty()) vm.back()
+                vm.open(id)
+            }
+        )
+    } else if (analyticsNode != null) {
+        AnalyticsScreen(
+            node = analyticsNode,
+            tree = tree,
+            now = now,
+            onBack = { analyticsId = null },
+            onOpen = { id ->
+                // Open the tapped step from the analytics screen, keeping the path intact.
+                val chain = generateSequence(id) { tree.byId[it]?.parentId }.toList().reversed()
+                analyticsId = null
+                while (vm.path.value.isNotEmpty()) vm.back()
+                chain.forEach { vm.open(it) }
+            }
+        )
+    } else {
+        val newDepth = if (current == null) 0 else tree.depth(current.id) + 1
+        val canAdd = newDepth <= MAX_DEPTH
 
-    val newDepth = if (current == null) 0 else tree.depth(current.id) + 1
-    val canAdd = newDepth <= MAX_DEPTH
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(current?.title ?: "Project Progress", maxLines = 1) },
-                navigationIcon = {
-                    IconButton(onClick = { if (current != null) vm.back() else onExit() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (current != null) {
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete")
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    title = { Text(current?.title ?: "Project Progress", maxLines = 1) },
+                    navigationIcon = {
+                        IconButton(onClick = { if (current != null) vm.back() else onExit() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
-                    } else androidx.compose.foundation.layout.Box {
-                        TextButton(onClick = { menu = true }) { Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.onBackground) }
-                        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
-                            androidx.compose.material3.DropdownMenuItem(text = { Text("Import data (old app's tracker.db or a backup)") }, onClick = { menu = false; importer.launch(arrayOf("*/*")) })
-                            androidx.compose.material3.DropdownMenuItem(text = { Text("Back up to a file") }, onClick = { menu = false; exporter.launch("project-progress-backup-${java.time.LocalDate.now()}.json") })
+                    },
+                    actions = {
+                        IconButton(onClick = onToggleTheme) {
+                            Text(if (dark) "☀️" else "🌙", fontSize = 20.sp)
                         }
+                        if (current == null) Box {
+                            IconButton(onClick = { menu = true }) { Text("⋮", fontSize = 22.sp) }
+                            androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Import data (old app's tracker.db or a backup)") }, onClick = { menu = false; importer.launch(arrayOf("*/*")) })
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Back up to a file") }, onClick = { menu = false; exporter.launch("project-progress-backup-${java.time.LocalDate.now()}.json") })
+                            }
+                        }
+                        if (current != null) {
+                            IconButton(onClick = { editing = current }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit")
+                            }
+                            IconButton(onClick = { pendingDelete = current }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete")
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                        actionIconContentColor = MaterialTheme.colorScheme.onBackground
+                    )
+                )
+            },
+            floatingActionButton = {
+                if (canAdd) {
+                    ExtendedFloatingActionButton(
+                        onClick = { showAdd = true },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("Add ${levelNames[newDepth]}") },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = Color.White
+                    )
+                }
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val children = tree.kids(currentId)
+                val (doneKids, openKids) = if (current == null) {
+                    children.partition { tree.completedAt(it) != null }
+                } else {
+                    emptyList<Node>() to children // inside an item: one list, completed ones included
+                }
+
+                if (current == null) {
+                    item { DashboardHeader(tree) }
+                    item {
+                        TimelineEntryCard(
+                            projects = children,
+                            tree = tree,
+                            now = now,
+                            onOpen = { showTimeline = true }
+                        )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
-                    actionIconContentColor = MaterialTheme.colorScheme.onBackground
-                )
-            )
-        },
-        floatingActionButton = {
-            if (canAdd) {
-                ExtendedFloatingActionButton(
-                    onClick = { showAdd = true },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Add ${levelNames[newDepth]}") },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White
-                )
+                } else {
+                    item {
+                        DetailHeader(
+                            current, tree, now,
+                            onToggleDone = { vm.setDone(current.id, it) },
+                            onAnalytics = { analyticsId = current.id }
+                        )
+                    }
+                }
+
+                if (children.isEmpty()) {
+                    item {
+                        Text(
+                            if (current == null) "No projects yet. Tap \"Add Project\" to start."
+                            else if (canAdd) "Nothing inside yet. Tap \"Add ${levelNames[newDepth]}\"."
+                            else "This is the deepest level.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                }
+
+                if (openKids.isNotEmpty()) {
+                    item {
+                        SectionTitle(
+                            if (current == null) "Ongoing projects (${openKids.size})"
+                            else "${levelNames[newDepth.coerceAtMost(MAX_DEPTH)]}s (${openKids.size})"
+                        )
+                    }
+                    items(openKids, key = { it.id }) { child ->
+                        NodeCard(
+                            node = child,
+                            tree = tree,
+                            now = now,
+                            onOpen = { vm.open(child.id) },
+                            onToggleDone = { vm.setDone(child.id, it) },
+                            onEdit = { editing = child },
+                            onDelete = { pendingDelete = child },
+                            onAnalytics = { analyticsId = child.id }
+                        )
+                    }
+                }
+
+                if (doneKids.isNotEmpty()) {
+                    item { SectionTitle("Completed projects (${doneKids.size})") }
+                    items(doneKids, key = { it.id }) { child ->
+                        CompletedCard(
+                            node = child,
+                            completedAt = tree.completedAt(child) ?: child.endMs,
+                            onOpen = { vm.open(child.id) },
+                            onEdit = { editing = child },
+                            onDelete = { pendingDelete = child },
+                            onAnalytics = { analyticsId = child.id }
+                        )
+                    }
+                }
             }
         }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (current == null) {
-                item { DashboardHeader(tree) }
-            } else {
-                item { DetailHeader(current, tree, now, onToggleDone = { vm.setDone(current.id, it) }) }
-            }
 
-            val children = tree.kids(currentId)
-            if (children.isNotEmpty()) {
-                item {
-                    Text(
-                        "${levelNames[newDepth.coerceAtMost(MAX_DEPTH)]}s (${children.size})",
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+        if (showAdd && canAdd) {
+            AddSheet(
+                depth = newDepth,
+                onDismiss = { showAdd = false },
+                defaultColor = projectPalette[tree.kids(currentId).size % projectPalette.size],
+                onSave = { title, start, end, color ->
+                    vm.add(currentId, title, start, end, color)
+                    showAdd = false
                 }
-            } else {
-                item {
-                    Text(
-                        if (current == null) "No projects yet. Tap \"Add Project\" to start."
-                        else if (canAdd) "Nothing inside yet. Tap \"Add ${levelNames[newDepth]}\"."
-                        else "This is the deepest level.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-            }
-
-            items(children, key = { it.id }) { child ->
-                NodeCard(
-                    node = child,
-                    tree = tree,
-                    now = now,
-                    onOpen = { vm.open(child.id) },
-                    onToggleDone = { vm.setDone(child.id, it) }
-                )
-            }
+            )
         }
     }
 
-    if (showAdd && canAdd) {
+    editing?.let { target ->
         AddSheet(
-            depth = newDepth,
-            onDismiss = { showAdd = false },
-            onSave = { title, start, end ->
-                vm.add(currentId, title, start, end)
-                showAdd = false
+            depth = tree.depth(target.id),
+            initial = target,
+            onDismiss = { editing = null },
+            onSave = { title, start, end, color ->
+                vm.update(target.id, title, start, end, color)
+                editing = null
             }
         )
     }
 
-    if (confirmDelete && current != null) {
+    pendingDelete?.let { target ->
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete ${levelNames[tree.depth(current.id)]}?") },
-            text = { Text("\"${current.title}\" and everything inside it will be removed.") },
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete ${levelNames[tree.depth(target.id)]}?") },
+            text = { Text("\"${target.title}\" and everything inside it will be removed.") },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmDelete = false
-                    vm.delete(current.id)
+                    pendingDelete = null
+                    vm.delete(target.id)
                 }) { Text("Delete") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
             }
         )
     }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp)
+    )
 }
 
 @Composable
 private fun DashboardHeader(tree: Tree) {
     val projects = tree.kids(null)
-    val ongoing = projects.count { tree.progress(it) < 1f }
+    val completed = projects.count { tree.completedAt(it) != null }
+    val ongoing = projects.size - completed
     val overall = tree.overall()
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF3A1C9E), Color(0xFF6A11CB), Color(0xFFB0127C))))
+            .padding(20.dp)
     ) {
-        Column(Modifier.padding(18.dp)) {
-            Text("Ongoing projects", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("$ongoing", fontSize = 48.sp, fontWeight = FontWeight.ExtraBold)
-                Text(
-                    "  of ${projects.size} total",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 10.dp)
-                )
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ongoing projects", color = Color.White.copy(alpha = 0.80f), fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("$ongoing", fontSize = 54.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                        Text(
+                            "  of ${projects.size} total",
+                            color = Color.White.copy(alpha = 0.80f),
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                    }
+                }
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("$completed", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF69F0AE))
+                    Text("Completed", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+                }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Overall progress",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color.White.copy(alpha = 0.85f),
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f)
                 )
-                Text(percentText(overall), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Text(percentText(overall), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = Color.White)
             }
-            Spacer(Modifier.height(6.dp))
-            GradientBar(
-                fraction = overall,
-                colors = listOf(Color(0xFF00B0FF), androidx.compose.ui.graphics.lerp(Color(0xFFFFA726), Color(0xFF00E676), overall)),
-                height = 20.dp
-            )
+            Spacer(Modifier.height(8.dp))
+            GradientBar(overall, OverallColors, 22.dp, track = Color.Black.copy(alpha = 0.30f))
         }
     }
 }
 
 @Composable
-private fun DetailHeader(node: Node, tree: Tree, now: Long, onToggleDone: (Boolean) -> Unit) {
+private fun DetailHeader(
+    node: Node,
+    tree: Tree,
+    now: Long,
+    onToggleDone: (Boolean) -> Unit,
+    onAnalytics: () -> Unit
+) {
     val progress = tree.progress(node)
     val isLeaf = tree.kids(node.id).isEmpty()
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        modifier = Modifier.fillMaxWidth()
+    val accent = Color(colorOf(tree.root(node)))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .card3D(accent, 26.dp)
+            .padding(18.dp)
     ) {
-        Column(Modifier.padding(18.dp)) {
-            Text(levelNames[tree.depth(node.id)], color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            Text(node.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(12.dp))
-            ProgressBlock(node, progress, now, big = true)
-            if (isLeaf) {
-                Spacer(Modifier.height(12.dp))
-                if (node.done) {
-                    OutlinedButton(onClick = { onToggleDone(false) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Mark as not done")
-                    }
-                } else {
-                    Button(onClick = { onToggleDone(true) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Mark as complete")
-                    }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProjectAvatar(node.title, accent, 52.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    levelNames[tree.depth(node.id)].uppercase(),
+                    color = accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Text(node.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        ProgressBlock(node, progress, tree.completedAt(node), now, big = true, accent = accent)
+        Spacer(Modifier.height(14.dp))
+        if (isLeaf) {
+            if (node.done) {
+                OutlinedButton(onClick = { onToggleDone(false) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Mark as not done")
                 }
             } else {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Progress is the average of the items inside.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Button(
+                    onClick = { onToggleDone(true) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
+                ) { Text("✓  Mark as complete", fontWeight = FontWeight.Bold) }
             }
+        } else {
+            Text(
+                "Progress is the average of the items inside.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onAnalytics,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
+            ) { Text("📊  View analytics (staircase)", fontWeight = FontWeight.Bold) }
         }
     }
 }

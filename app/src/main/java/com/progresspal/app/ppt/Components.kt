@@ -1,34 +1,56 @@
 package com.progresspal.app.ppt
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,100 +58,167 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val TrackColor = Color(0x33FFFFFF)
-private val Cyan = Color(0xFF00B0FF)
-private val Orange = Color(0xFFFFA726)
-private val Green = Color(0xFF00E676)
-private val Red = Color(0xFFFF1744)
-private val Violet = Color(0xFFB388FF)
-private val SkyBlue = Color(0xFF40C4FF)
+/** Text colours that stay readable on both the night and the day background. */
+@Composable fun goodText() = if (LocalDark.current) Color(0xFF00E676) else Color(0xFF1B7F3B)
+@Composable fun badText() = if (LocalDark.current) Color(0xFFFF6E6E) else Color(0xFFC62828)
+@Composable fun warnText() = if (LocalDark.current) Color(0xFFFFAB40) else Color(0xFFE65100)
+@Composable fun passedColor() = if (LocalDark.current) Color(0xFFC3A6FF) else Color(0xFF6A3DE8)
+@Composable fun leftColor() = if (LocalDark.current) Color(0xFF40E0FF) else Color(0xFF0277BD)
 
 private val dateFmt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
 fun formatDateTime(ms: Long): String = dateFmt.format(Date(ms))
 
+// ---- 3D card look -------------------------------------------------------------------------
+
+/**
+ * A raised 3D card: soft coloured glow around it, light-to-dark gradient face,
+ * a glossy highlight on the top edge and a gradient rim in the [accent] colour.
+ */
 @Composable
-fun GradientBar(fraction: Float, colors: List<Color>, height: Dp, modifier: Modifier = Modifier) {
-    val f = fraction.coerceIn(0f, 1f)
-    val shape = RoundedCornerShape(height / 2)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(shape)
-            .background(TrackColor)
-    ) {
-        if (f > 0f) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(f)
-                    .clip(shape)
-                    .background(Brush.horizontalGradient(colors))
+fun Modifier.card3D(accent: Color, radius: Dp = 22.dp): Modifier {
+    val dark = LocalDark.current
+    val shape = RoundedCornerShape(radius)
+    val faceTop = if (dark) Color(0xFF1E2542) else Color.White
+    val faceBottom = if (dark) Color(0xFF121830) else Color(0xFFF0F3FB)
+    return this
+        .drawBehind {
+            // Coloured glow, a little lower than the card so it reads as lifted
+            for (k in 1..4) {
+                val s = k * 2.5.dp.toPx()
+                drawRoundRect(
+                    accent.copy(alpha = if (dark) 0.07f else 0.05f),
+                    Offset(-s, -s + 2.dp.toPx()),
+                    Size(size.width + 2 * s, size.height + 2 * s),
+                    CornerRadius(radius.toPx() + s)
+                )
+            }
+        }
+        .shadow(if (dark) 2.dp else 10.dp, shape, ambientColor = accent, spotColor = accent)
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(faceTop, faceBottom)))
+        .border(
+            1.2.dp,
+            Brush.linearGradient(listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.20f), accent.copy(alpha = 0.55f))),
+            shape
+        )
+        .drawWithContent {
+            drawContent()
+            // Gloss along the top edge
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (dark) 0.07f else 0.35f),
+                    0.18f to Color.Transparent
+                )
             )
         }
+}
+
+/** Round glossy badge with the first letter of the title, in the project's colour. */
+@Composable
+fun ProjectAvatar(title: String, accent: Color, size: Dp = 46.dp) {
+    val letter = title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    Box(
+        Modifier
+            .size(size)
+            .shadow(6.dp, CircleShape, ambientColor = accent, spotColor = accent)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.35f), accent, lerp(accent, Color.Black, 0.25f))))
+            .drawWithContent {
+                drawContent()
+                drawOval(
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), endY = this.size.height * 0.5f),
+                    topLeft = Offset(this.size.width * 0.18f, this.size.height * 0.06f),
+                    size = Size(this.size.width * 0.64f, this.size.height * 0.40f)
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(letter, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.42f).sp)
+    }
+}
+
+// ---- Time shown as labelled units ----------------------------------------------------------
+
+/** "90d 23h 13m 20s" with bold numbers and small unit letters, so every number's unit is clear. */
+fun unitText(ms: Long, color: Color): AnnotatedString {
+    val t = maxOf(0L, ms) / 1000
+    val d = t / 86400
+    val parts = buildList {
+        if (d > 0) add(d.toString() to "d")
+        add(String.format(Locale.US, "%02d", (t % 86400) / 3600) to "h")
+        add(String.format(Locale.US, "%02d", (t % 3600) / 60) to "m")
+        add(String.format(Locale.US, "%02d", t % 60) to "s")
+    }
+    return buildAnnotatedString {
+        parts.forEachIndexed { i, (num, unit) ->
+            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = color)) { append(num) }
+            withStyle(SpanStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium, color = color.copy(alpha = 0.75f))) {
+                append(unit)
+            }
+            if (i < parts.lastIndex) append(" ")
+        }
+    }
+}
+
+/** One compact line: label on the left, "90d 23h 13m 20s" on the right. */
+@Composable
+fun TimeRow(label: String, ms: Long, color: Color, big: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.weight(1f))
+        Text(
+            unitText(ms, color),
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            fontSize = if (big) 15.sp else 13.sp
+        )
     }
 }
 
 /**
  * The two bars every item shows:
  *  1. completion progress bar (with percent)
- *  2. directly below it, a time bar with Passed / Left in DD:HH:MM:SS
+ *  2. right under it, a thin time bar, then one line with the time left
  */
 @Composable
-fun ProgressBlock(node: Node, progress: Float, now: Long, big: Boolean = false) {
+fun ProgressBlock(
+    node: Node,
+    progress: Float,
+    completedAt: Long?,
+    now: Long,
+    big: Boolean = false,
+    accent: Color = ProgressDefault.last()
+) {
+    // Once complete, the clock stops at the completion time.
+    val clock = completedAt ?: now
     val total = maxOf(1L, node.endMs - node.startMs)
-    val elapsed = (now - node.startMs).coerceIn(0L, total)
-    val remaining = (node.endMs - now).coerceIn(0L, total)
-    val complete = progress >= 1f
+    val elapsed = (clock - node.startMs).coerceIn(0L, total)
+    val remaining = (node.endMs - clock).coerceIn(0L, total)
+    val complete = completedAt != null
     val overdue = !complete && now > node.endMs
-    val notStarted = now < node.startMs
-
-    val progressColors = listOf(Cyan, lerp(Orange, Green, progress.coerceIn(0f, 1f)))
+    val notStarted = !complete && now < node.startMs
     val timeColors = when {
-        complete -> listOf(Color(0xFF546E7A), Color(0xFF78909C))
-        overdue -> listOf(Color(0xFFFF8A80), Red)
-        else -> listOf(SkyBlue, Violet)
+        complete -> TimeDone
+        overdue -> TimeOverdue
+        else -> TimeNormal
     }
-    val mono = FontFamily.Monospace
 
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Progress",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            Text(percentText(progress), fontWeight = FontWeight.Bold, fontSize = if (big) 18.sp else 14.sp)
+            Text("PROGRESS", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(percentText(progress), fontWeight = FontWeight.ExtraBold, fontSize = if (big) 20.sp else 16.sp, color = lerp(accent, MaterialTheme.colorScheme.onSurface, 0.25f))
         }
         Spacer(Modifier.height(4.dp))
-        GradientBar(progress, progressColors, if (big) 18.dp else 14.dp)
-        Spacer(Modifier.height(8.dp))
-        GradientBar(elapsed.toFloat() / total.toFloat(), timeColors, if (big) 10.dp else 8.dp)
+        // Work progress bar with the time bar tucked right under it
+        GradientBar(progress, vivid(accent), if (big) 18.dp else 14.dp)
         Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                "Passed ${formatDhms(elapsed)}",
-                fontFamily = mono,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "Left ${formatDhms(remaining)}",
-                fontFamily = mono,
-                fontSize = 11.sp,
-                color = if (overdue) Color(0xFFFF8A80) else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        GradientBar(elapsed.toFloat() / total.toFloat(), timeColors, if (big) 9.dp else 7.dp)
+        Spacer(Modifier.height(5.dp))
+        when {
+            complete -> Text("✓ Completed ${formatDateTime(completedAt!!)}", fontSize = 12.sp, color = goodText(), fontWeight = FontWeight.SemiBold)
+            overdue -> TimeRow("⚠ Overdue by", now - node.endMs, badText(), big)
+            notStarted -> TimeRow("⏳ Starts in", node.startMs - now, warnText(), big)
+            else -> TimeRow("⏱ Time left", remaining, leftColor(), big)
         }
-        val status = when {
-            complete -> "Completed" to Green
-            overdue -> "Overdue by ${formatDhms(now - node.endMs)}" to Color(0xFFFF8A80)
-            notStarted -> "Starts in ${formatDhms(node.startMs - now)}" to Orange
-            else -> null
-        }
-        if (status != null) {
-            Text(status.first, fontFamily = mono, fontSize = 11.sp, color = status.second, fontWeight = FontWeight.SemiBold)
-        }
+        Spacer(Modifier.height(4.dp))
         Text(
             "${formatDateTime(node.startMs)}  →  ${formatDateTime(node.endMs)}",
             fontSize = 11.sp,
@@ -139,41 +228,157 @@ fun ProgressBlock(node: Node, progress: Float, now: Long, big: Boolean = false) 
 }
 
 @Composable
+private fun ItemMenu(showAnalytics: Boolean, onAnalytics: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) {
+            Icon(Icons.Default.MoreVert, contentDescription = "Options")
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (showAnalytics) {
+                DropdownMenuItem(text = { Text("📊  Analytics") }, onClick = { menu = false; onAnalytics() })
+            }
+            DropdownMenuItem(text = { Text("✏️  Edit") }, onClick = { menu = false; onEdit() })
+            DropdownMenuItem(text = { Text("🗑️  Delete") }, onClick = { menu = false; onDelete() })
+        }
+    }
+}
+
+@Composable
 fun NodeCard(
     node: Node,
     tree: Tree,
     now: Long,
     onOpen: () -> Unit,
-    onToggleDone: (Boolean) -> Unit
+    onToggleDone: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onAnalytics: () -> Unit
 ) {
     val progress = tree.progress(node)
     val childCount = tree.kids(node.id).size
     val isLeaf = childCount == 0
-    Card(
-        modifier = Modifier
+    val depth = tree.depth(node.id)
+    val accent = Color(colorOf(tree.root(node)))
+    Column(
+        Modifier
             .fillMaxWidth()
-            .clickable { onOpen() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            .card3D(accent)
+            .clickable { onOpen() }
+            .padding(16.dp)
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isLeaf) {
-                    Checkbox(checked = node.done, onCheckedChange = onToggleDone)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(node.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(
-                        if (isLeaf) levelNames[tree.depth(node.id)] else
-                            "${levelNames[tree.depth(node.id)]} • $childCount item${if (childCount == 1) "" else "s"}",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Open")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isLeaf && depth > 0) {
+                Checkbox(
+                    checked = node.done,
+                    onCheckedChange = onToggleDone,
+                    colors = CheckboxDefaults.colors(checkedColor = accent, checkmarkColor = Color.White)
+                )
+            } else {
+                ProjectAvatar(node.title, accent)
+                Spacer(Modifier.width(12.dp))
             }
-            Spacer(Modifier.height(10.dp))
-            ProgressBlock(node, progress, now)
+            Column(Modifier.weight(1f)) {
+                Text(node.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        levelNames[depth].uppercase(Locale.US),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(accent)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                    if (!isLeaf) {
+                        Text(
+                            "  $childCount item${if (childCount == 1) "" else "s"} inside",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            ItemMenu(!isLeaf, onAnalytics, onEdit, onDelete)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Open", tint = accent)
         }
+        if (isLeaf && depth == 0) {
+            // A project with nothing inside can still be ticked off directly.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = node.done,
+                    onCheckedChange = onToggleDone,
+                    colors = CheckboxDefaults.colors(checkedColor = accent, checkmarkColor = Color.White)
+                )
+                Text("Mark project complete", fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        ProgressBlock(node, progress, tree.completedAt(node), now, accent = accent)
+    }
+}
+
+/** Card in the dashboard's "Completed projects" section: expected end vs actual completion. */
+@Composable
+fun CompletedCard(
+    node: Node,
+    completedAt: Long,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onAnalytics: () -> Unit
+) {
+    val accent = Color(colorOf(node))
+    val diff = completedAt - node.endMs
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .card3D(Color(0xFF00C853))
+            .clickable { onOpen() }
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProjectAvatar(node.title, accent)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(node.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "✓ COMPLETED",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = Color.White,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF00A844))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+            ItemMenu(true, onAnalytics, onEdit, onDelete)
+        }
+        Spacer(Modifier.height(10.dp))
+        GradientBar(1f, TimeDone, 12.dp)
+        Spacer(Modifier.height(10.dp))
+        LabelValue("Started", formatDateTime(node.startMs))
+        LabelValue("Expected", formatDateTime(node.endMs))
+        LabelValue("Completed", formatDateTime(completedAt))
+        Spacer(Modifier.height(8.dp))
+        when {
+            diff > 60_000L -> TimeRow("Late by", diff, badText())
+            diff < -60_000L -> TimeRow("Early by", -diff, goodText())
+            else -> Text("Right on time", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = goodText())
+        }
+    }
+}
+
+@Composable
+fun LabelValue(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+        Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(84.dp))
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
