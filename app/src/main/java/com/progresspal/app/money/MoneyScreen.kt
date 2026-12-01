@@ -47,6 +47,7 @@ import com.progresspal.app.money.ui.MainViewModel
 fun MoneyScreen(onBack: () -> Unit, startAdd: Boolean = false) {
     val vm: MainViewModel = viewModel()
     var help by remember { mutableStateOf(false) }
+    var cards by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val link = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.linkMoneyLover(uri) }
 
     // Check the linked export on opening and whenever Progress Pal comes back to the front.
@@ -59,6 +60,10 @@ fun MoneyScreen(onBack: () -> Unit, startAdd: Boolean = false) {
     }
 
     AppTheme {
+        if (cards) {
+            Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) { com.progresspal.app.money.cards.CreditCardScreen { cards = false } }
+            return@AppTheme
+        }
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().background(Color(0xFF1C1C1E)).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
@@ -69,6 +74,7 @@ fun MoneyScreen(onBack: () -> Unit, startAdd: Boolean = false) {
                         color = Color(0xFFBDBDBD), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                TextButton(onClick = { cards = true }) { Text("💳 Card", fontSize = 13.sp) }
                 if (vm.moneyLoverLinked) TextButton(onClick = { vm.syncMoneyLover(force = true) }) { Text("Sync", fontSize = 13.sp) }
                 TextButton(onClick = { help = true }) { Text(if (vm.moneyLoverLinked) "⋯" else "Link", fontSize = 13.sp) }
             }

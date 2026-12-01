@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.data.OrthoCloud.init(applicationContext)
         com.progresspal.app.reading.ReadingGraph.init(applicationContext)
         com.progresspal.app.data.Zikir.init(applicationContext)
+        com.progresspal.app.money.cards.CreditCards.init(applicationContext)
         if (savedInstanceState == null) handleAuth(intent)
         intent?.getStringExtra(EXTRA_OPEN)?.let { pendingRoute.value = it }
         // Needed for the Azan's Stop notification (Android 13+).
