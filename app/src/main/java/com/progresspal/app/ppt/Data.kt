@@ -113,6 +113,10 @@ private class Db(context: Context) : SQLiteOpenHelper(context, "ppt_tracker.db",
         writableDatabase.insert("nodes", null, v)
     }
 
+    fun setDoneAt(id: Long, at: Long) {
+        writableDatabase.update("nodes", ContentValues().apply { put("done_at", at) }, "id = ?", arrayOf(id.toString()))
+    }
+
     fun setDone(id: Long, done: Boolean) {
         val v = ContentValues().apply {
             put("done", if (done) 1 else 0)
@@ -233,6 +237,12 @@ class TrackerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDone(id: Long, done: Boolean) {
         db.setDone(id, done)
+        refresh()
+    }
+
+    /** Corrects when a ticked item was completed. */
+    fun setDoneAt(id: Long, at: Long) {
+        db.setDoneAt(id, at)
         refresh()
     }
 

@@ -48,7 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.util.Calendar
 
-private fun pickDateTime(ctx: Context, initialMs: Long, onPicked: (Long) -> Unit) {
+internal fun pickDateTime(ctx: Context, initialMs: Long, onPicked: (Long) -> Unit) {
     val c = Calendar.getInstance().apply { timeInMillis = initialMs }
     DatePickerDialog(
         ctx,

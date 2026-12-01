@@ -257,11 +257,8 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val children = tree.kids(currentId)
-                val (doneKids, openKids) = if (current == null) {
-                    children.partition { tree.completedAt(it) != null }
-                } else {
-                    emptyList<Node>() to children // inside an item: one list, completed ones included
-                }
+                // Finished items move down to a Completed section, at every level.
+                val (doneKids, openKids) = children.partition { tree.completedAt(it) != null }
 
                 if (current == null) {
                     item { DashboardHeader(tree) }
@@ -278,7 +275,8 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
                         DetailHeader(
                             current, tree, now,
                             onToggleDone = { vm.setDone(current.id, it) },
-                            onAnalytics = { analyticsId = current.id }
+                            onAnalytics = { analyticsId = current.id },
+                            onSetDoneAt = { vm.setDoneAt(current.id, it) }
                         )
                     }
                 }
@@ -311,21 +309,38 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
                             onToggleDone = { vm.setDone(child.id, it) },
                             onEdit = { editing = child },
                             onDelete = { pendingDelete = child },
-                            onAnalytics = { analyticsId = child.id }
+                            onAnalytics = { analyticsId = child.id },
+                            onSetDoneAt = { vm.setDoneAt(child.id, it) }
                         )
                     }
                 }
 
                 if (doneKids.isNotEmpty()) {
-                    item { SectionTitle("Completed projects (${doneKids.size})") }
+                    item {
+                        SectionTitle(
+                            if (current == null) "Completed projects (${doneKids.size})"
+                            else "Completed ${levelNames[newDepth.coerceAtMost(MAX_DEPTH)].lowercase()}s (${doneKids.size})"
+                        )
+                    }
                     items(doneKids, key = { it.id }) { child ->
-                        CompletedCard(
+                        if (current == null) CompletedCard(
                             node = child,
                             completedAt = tree.completedAt(child) ?: child.endMs,
                             onOpen = { vm.open(child.id) },
                             onEdit = { editing = child },
                             onDelete = { pendingDelete = child },
-                            onAnalytics = { analyticsId = child.id }
+                            onAnalytics = { analyticsId = child.id },
+                            dateKnown = tree.dateKnown(child),
+                        ) else NodeCard(
+                            node = child,
+                            tree = tree,
+                            now = now,
+                            onOpen = { vm.open(child.id) },
+                            onToggleDone = { vm.setDone(child.id, it) },
+                            onEdit = { editing = child },
+                            onDelete = { pendingDelete = child },
+                            onAnalytics = { analyticsId = child.id },
+                            onSetDoneAt = { vm.setDoneAt(child.id, it) }
                         )
                     }
                 }
@@ -444,7 +459,8 @@ private fun DetailHeader(
     tree: Tree,
     now: Long,
     onToggleDone: (Boolean) -> Unit,
-    onAnalytics: () -> Unit
+    onAnalytics: () -> Unit,
+    onSetDoneAt: (Long) -> Unit = {},
 ) {
     val progress = tree.progress(node)
     val isLeaf = tree.kids(node.id).isEmpty()
@@ -470,7 +486,8 @@ private fun DetailHeader(
             }
         }
         Spacer(Modifier.height(16.dp))
-        ProgressBlock(node, progress, tree.completedAt(node), now, big = true, accent = accent)
+        ProgressBlock(node, progress, tree.completedAt(node), now, big = true, accent = accent, dateKnown = tree.dateKnown(node),
+            onSetCompleted = if (isLeaf && node.done) onSetDoneAt else null)
         Spacer(Modifier.height(14.dp))
         if (isLeaf) {
             if (node.done) {

@@ -81,19 +81,7 @@ fun Modifier.card3D(accent: Color, radius: Dp = 22.dp): Modifier {
     val faceTop = if (dark) Color(0xFF1E2542) else Color.White
     val faceBottom = if (dark) Color(0xFF121830) else Color(0xFFF0F3FB)
     return this
-        .drawBehind {
-            // Coloured glow, a little lower than the card so it reads as lifted
-            for (k in 1..4) {
-                val s = k * 2.5.dp.toPx()
-                drawRoundRect(
-                    accent.copy(alpha = if (dark) 0.07f else 0.05f),
-                    Offset(-s, -s + 2.dp.toPx()),
-                    Size(size.width + 2 * s, size.height + 2 * s),
-                    CornerRadius(radius.toPx() + s)
-                )
-            }
-        }
-        .shadow(if (dark) 2.dp else 10.dp, shape, ambientColor = accent, spotColor = accent)
+        .shadow(if (dark) 1.dp else 3.dp, shape)
         .clip(shape)
         .background(Brush.verticalGradient(listOf(faceTop, faceBottom)))
         .border(
@@ -120,7 +108,7 @@ fun ProjectAvatar(title: String, accent: Color, size: Dp = 46.dp) {
     Box(
         Modifier
             .size(size)
-            .shadow(6.dp, CircleShape, ambientColor = accent, spotColor = accent)
+            .shadow(2.dp, CircleShape)
             .clip(CircleShape)
             .background(Brush.linearGradient(listOf(lerp(accent, Color.White, 0.35f), accent, lerp(accent, Color.Black, 0.25f))))
             .drawWithContent {
@@ -185,8 +173,11 @@ fun ProgressBlock(
     completedAt: Long?,
     now: Long,
     big: Boolean = false,
-    accent: Color = ProgressDefault.last()
+    accent: Color = ProgressDefault.last(),
+    dateKnown: Boolean = true,
+    onSetCompleted: ((Long) -> Unit)? = null,
 ) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     // Once complete, the clock stops at the completion time.
     val clock = completedAt ?: now
     val total = maxOf(1L, node.endMs - node.startMs)
@@ -198,7 +189,7 @@ fun ProgressBlock(
     val timeColors = when {
         complete -> TimeDone
         overdue -> TimeOverdue
-        else -> TimeNormal
+        else -> timeColors(elapsed.toFloat() / total.toFloat())
     }
 
     Column {
@@ -213,7 +204,14 @@ fun ProgressBlock(
         GradientBar(elapsed.toFloat() / total.toFloat(), timeColors, if (big) 9.dp else 7.dp)
         Spacer(Modifier.height(5.dp))
         when {
-            complete -> Text("✓ Completed ${formatDateTime(completedAt!!)}", fontSize = 12.sp, color = goodText(), fontWeight = FontWeight.SemiBold)
+            complete -> Text(
+                (if (dateKnown) "✓ Completed ${formatDateTime(completedAt!!)}" else "✓ Completed · date not recorded") +
+                    if (onSetCompleted != null) (if (dateKnown) "  ✎" else " — tap to set it") else "",
+                fontSize = 12.sp, color = if (dateKnown) goodText() else warnText(), fontWeight = FontWeight.SemiBold,
+                modifier = if (onSetCompleted != null) Modifier.clickable {
+                    pickDateTime(ctx, if (dateKnown) completedAt!! else minOf(now, node.endMs)) { t -> onSetCompleted(minOf(t, System.currentTimeMillis())) }
+                } else Modifier,
+            )
             overdue -> TimeRow("⚠ Overdue by", now - node.endMs, badText(), big)
             notStarted -> TimeRow("⏳ Starts in", node.startMs - now, warnText(), big)
             else -> TimeRow("⏱ Time left", remaining, leftColor(), big)
@@ -253,7 +251,8 @@ fun NodeCard(
     onToggleDone: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onAnalytics: () -> Unit
+    onAnalytics: () -> Unit,
+    onSetDoneAt: (Long) -> Unit = {},
 ) {
     val progress = tree.progress(node)
     val childCount = tree.kids(node.id).size
@@ -317,7 +316,8 @@ fun NodeCard(
             }
         }
         Spacer(Modifier.height(12.dp))
-        ProgressBlock(node, progress, tree.completedAt(node), now, accent = accent)
+        ProgressBlock(node, progress, tree.completedAt(node), now, accent = accent, dateKnown = tree.dateKnown(node),
+            onSetCompleted = if (isLeaf && node.done) onSetDoneAt else null)
     }
 }
 
@@ -329,7 +329,8 @@ fun CompletedCard(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onAnalytics: () -> Unit
+    onAnalytics: () -> Unit,
+    dateKnown: Boolean = true,
 ) {
     val accent = Color(colorOf(node))
     val diff = completedAt - node.endMs
@@ -365,9 +366,10 @@ fun CompletedCard(
         Spacer(Modifier.height(10.dp))
         LabelValue("Started", formatDateTime(node.startMs))
         LabelValue("Expected", formatDateTime(node.endMs))
-        LabelValue("Completed", formatDateTime(completedAt))
+        LabelValue("Completed", if (dateKnown) formatDateTime(completedAt) else "not recorded — open the ticked items to set it")
         Spacer(Modifier.height(8.dp))
         when {
+            !dateKnown -> {}
             diff > 60_000L -> TimeRow("Late by", diff, badText())
             diff < -60_000L -> TimeRow("Early by", -diff, goodText())
             else -> Text("Right on time", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = goodText())

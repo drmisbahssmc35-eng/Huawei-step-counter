@@ -23,7 +23,13 @@ fun vivid(base: Color): List<Color> = listOf(lerp(base, Color.White, 0.30f), bas
 // Bright, high-contrast pairs used across the app.
 val ProgressDefault = listOf(Color(0xFF00E5FF), Color(0xFF2979FF))
 val TimeNormal = listOf(Color(0xFFB388FF), Color(0xFFFF4081))
-val TimeOverdue = listOf(Color(0xFFFFAB40), Color(0xFFFF1744))
+val TimeOverdue = listOf(Color(0xFFFF5252), Color(0xFFD50000))
+
+/** Time bar colour: orange at the start, turning red as the time runs out. */
+fun timeColors(frac: Float): List<Color> {
+    val c = lerp(Color(0xFFFF9800), Color(0xFFE53935), frac.coerceIn(0f, 1f))
+    return listOf(lerp(c, Color.White, 0.18f), c)
+}
 val TimeDone = listOf(Color(0xFF64FFDA), Color(0xFF00C853))
 val OverallColors = listOf(Color(0xFF00E5FF), Color(0xFF00E676))
 
@@ -37,7 +43,7 @@ fun DrawScope.drawGlowBar(
     width: Float,
     height: Float,
     colors: List<Color>,
-    glow: Boolean = true
+    glow: Boolean = false
 ) {
     if (width <= 0f || height <= 0f) return
     val r = height / 2f
@@ -108,7 +114,7 @@ fun GradientBar(
     height: Dp,
     modifier: Modifier = Modifier,
     track: Color? = null,
-    glow: Boolean = true
+    glow: Boolean = false
 ) {
     val target = fraction.coerceIn(0f, 1f)
     val f by animateFloatAsState(target, tween(700), label = "bar")

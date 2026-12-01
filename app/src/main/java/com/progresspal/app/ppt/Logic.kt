@@ -52,6 +52,12 @@ class Tree(nodes: List<Node>) {
         }
     }
 
+    /** False when a completion time is a guess (ticked before tick times were recorded). */
+    fun dateKnown(n: Node): Boolean {
+        val k = kids(n.id)
+        return if (k.isEmpty()) !n.done || n.doneAt != null else k.all { dateKnown(it) }
+    }
+
     /** The project an item belongs to (the item itself for a project). */
     fun root(n: Node): Node {
         var c = n
