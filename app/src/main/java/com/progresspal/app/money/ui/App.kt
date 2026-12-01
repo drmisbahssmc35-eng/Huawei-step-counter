@@ -40,11 +40,19 @@ private val tabs = listOf(
 )
 
 @Composable
-fun App() {
+fun App(startAdd: Boolean = false, onAddDone: () -> Unit = {}) {
     val vm: MainViewModel = viewModel()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+    // Opened from the floating money button: go straight to "add transaction",
+    // and once it is saved or closed, return to where the button was tapped.
+    val addOpened = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(route) {
+        if (!startAdd || route == null) return@LaunchedEffect
+        if (!addOpened.value) { addOpened.value = true; nav.navigate("txn/0") }
+        else if (route == "home") onAddDone()
+    }
 
     Scaffold(
         containerColor = Color.Black,

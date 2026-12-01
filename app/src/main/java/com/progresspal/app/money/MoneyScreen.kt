@@ -44,7 +44,7 @@ import com.progresspal.app.money.ui.MainViewModel
  * once; whenever that file changes (export again in Money Lover), the new transactions come in.
  */
 @Composable
-fun MoneyScreen(onBack: () -> Unit) {
+fun MoneyScreen(onBack: () -> Unit, startAdd: Boolean = false) {
     val vm: MainViewModel = viewModel()
     var help by remember { mutableStateOf(false) }
     val link = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.linkMoneyLover(uri) }
@@ -72,7 +72,7 @@ fun MoneyScreen(onBack: () -> Unit) {
                 if (vm.moneyLoverLinked) TextButton(onClick = { vm.syncMoneyLover(force = true) }) { Text("Sync", fontSize = 13.sp) }
                 TextButton(onClick = { help = true }) { Text(if (vm.moneyLoverLinked) "⋯" else "Link", fontSize = 13.sp) }
             }
-            Box(Modifier.weight(1f)) { App() }
+            Box(Modifier.weight(1f)) { App(startAdd = startAdd, onAddDone = onBack) }
         }
         if (help) AlertDialog(
             onDismissRequest = { help = false },

@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.progresspal.app.data.AppData
@@ -175,7 +176,9 @@ fun App() {
         composable("challenge") { ChallengeScreen(data, back) { nav.navigate("history") } }
         composable("history") { ChallengeHistoryScreen(data, back) }
         composable("backup") { BackupScreen(data, back) }
-        composable("money") { com.progresspal.app.money.MoneyScreen(back) }
+        composable("money?add={add}", arguments = listOf(navArgument("add") { type = NavType.BoolType; defaultValue = false })) { entry ->
+            com.progresspal.app.money.MoneyScreen(back, startAdd = entry.arguments?.getBoolean("add") ?: false)
+        }
         composable("otlog") { com.progresspal.app.ui.screens.OtLogbookScreen(back) }
         composable("ppt") { com.progresspal.app.ppt.PptScreen(back) }
         composable("arthro") { com.progresspal.app.ui.screens.ArthroscopyScreen(back) }
@@ -189,8 +192,13 @@ fun App() {
         }
         composable("timetracker") { com.progresspal.app.ui.screens.TimeTrackerScreen(data, back) }
     }
-    // On every page: a small button that opens Simple Time Tracker.
+    // On every page: a small button that opens Simple Time Tracker…
     com.progresspal.app.ui.components.SttLauncherFab()
+    // …and one that adds a Money Management transaction (not inside Money, which has its own +).
+    val current by nav.currentBackStackEntryAsState()
+    if (current?.destination?.route?.startsWith("money") != true) {
+        com.progresspal.app.ui.components.MoneyFab { nav.navigate("money?add=true") }
+    }
     }
 }
 
