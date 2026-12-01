@@ -47,21 +47,50 @@ function prepToday(type){
   const k = dayKey(Date.now());
   let m = prepSessions.filter(s => s.type === type && dayKey(s.start) === k).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
   const a = getActive();
-  if (a && a.type === type && dayKey(a.start) === k) m += (Date.now() - a.start) / 60000;
+  if (a && a.type === type && dayKey(a.start) === k) m += activeMs(a) / 60000;
   return m;
 }
+/* Time counted for a running session.
+   Campbell's reading counts only while the chapter is on screen: it pauses when the app goes to the
+   background and is capped at the last "heartbeat" if the app was closed without stopping it.
+   Video counts from opening YouTube until you come back; a paper-book timer runs until you stop it. */
+const BEAT_MS = 5000;
+function activeMs(a){
+  if (!a) return 0;
+  const since = a.since === undefined ? a.start : a.since;   // sessions started before this version
+  let run = 0;
+  if (since != null){
+    let end = Date.now();
+    if (a.screenOnly && a.beat) end = Math.min(end, a.beat + 2 * BEAT_MS);
+    run = Math.max(0, end - since);
+  }
+  return (a.acc || 0) + run;
+}
+function pauseSession(){
+  const a = getActive(); if (!a || !a.screenOnly || a.since == null) return;
+  a.acc = activeMs(a); a.since = null; setActive(a);
+}
+function resumeSession(){
+  const a = getActive(); if (!a || !a.screenOnly || a.since != null) return;
+  a.since = Date.now(); a.beat = Date.now(); setActive(a);
+}
+setInterval(() => {
+  const a = getActive();
+  if (a && a.screenOnly && a.since != null && !document.hidden){ a.beat = Date.now(); setActive(a); }
+}, BEAT_MS);
 function startSession(a){
   const cur = getActive();
   if (cur) stopSession(true, true);
-  setActive(Object.assign({start: Date.now()}, a));
+  const now = Date.now();
+  setActive(Object.assign({start: now, since: now, acc: 0, beat: now}, a));
 }
 function stopSession(save, quiet){
   const a = getActive(); if (!a) return null;
   setActive(null);
-  const minutes = Math.round((Date.now() - a.start) / 60000);
+  const minutes = Math.round(activeMs(a) / 60000);
   if (!save) return null;
   if (minutes < 1){ if (!quiet) toast("Less than 1 minute — not saved"); return null; }
-  const s = {id: uid(), type: a.type, topic: a.topic || "", start: a.start, minutes, source: a.source || "", url: a.url || ""};
+  const s = {id: uid(), type: a.type, topic: a.topic || "", start: a.start, minutes, source: a.source || "", url: a.watchedUrl || a.url || ""};
   prepSessions.push(s); savePrep();
   if (!quiet) toast(`${a.type === "study" ? "📖 Study" : "▶ Video"} ${fmtDur(minutes)} saved for “${s.topic || s.source}”`);
   return s;
@@ -110,16 +139,26 @@ function watchVideo(everywhere){
 /* Coming back from YouTube: show the running video timer so it can be stopped & saved. */
 window.onAppResume = function(){
   const a = getActive(), top = stack[stack.length - 1];
-  if (top && top.kind === "reader") return;
+  if (top && top.kind === "reader"){ resumeSession(); return; }
   if (a && a.type === "video"){
+    // Watching time = from opening YouTube until coming back here.
     if (top) { while (stack.length) leave(stack.pop()); }
+    stopSession(true);
     tab = "prep"; render();
-    toast("Welcome back! Tap “Stop & save” when you have finished watching.");
   } else if (!top) render();
 };
+/* The app went to the background (or the Logbook was closed): reading pauses. */
+window.onAppPause = function(){ pauseSession(); };
+/* Opened again after the Logbook was closed while reading: save the reading up to when it left the screen. */
+(function(){
+  const a = getActive();
+  if (a && a.screenOnly) stopSession(true, true);
+})();
 let wasHidden = false;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) wasHidden = true;
+  if (document.hidden){ wasHidden = true; pauseSession(); }
+  else { const top = stack[stack.length - 1]; if (top && top.kind === "reader") resumeSession(); }
+  if (document.hidden) return;
   else if (wasHidden && !window.AndroidBridge){ wasHidden = false; window.onAppResume(); }
 });
 
@@ -147,7 +186,7 @@ function renderPrep(){
       <h2><span class="pulse"></span> ${a.type === "study" ? "📖 Studying" : "▶ Watching video"}</h2>
       <b style="overflow-wrap:anywhere">${esc(a.topic || a.source)}</b>
       ${a.source && a.source !== a.topic ? `<div class="small muted" style="overflow-wrap:anywhere">${esc(a.source)}</div>` : ""}
-      <div class="timer" id="pclock">${clock(Date.now() - a.start)}</div>
+      <div class="timer" id="pclock">${clock(activeMs(a))}</div>
       <div class="small muted" style="text-align:center;margin-bottom:10px">Started ${fmtTime(a.start)} · ${fmtDate(a.start)}</div>
       ${a.type === "video" ? `<input type="url" id="vlink" placeholder="Paste the video link you watched (optional)" value="${esc(a.watchedUrl || "")}">
         <button class="linkbtn" id="reopen">↗ Open YouTube again</button>` : ""}
@@ -165,7 +204,7 @@ function renderPrep(){
       <button class="prepbtn study" id="goStudy"><span class="big">📖</span><span><b>Study — Campbell's</b>
         <span class="s">Find the chapter for this topic and read it here. Study time is recorded automatically.</span></span></button>
       <button class="prepbtn video" id="goVideo"><span class="big">▶</span><span><b>Watch video — ${esc(settings.ytName || "YouTube")}</b>
-        <span class="s">Opens YouTube for this topic. Watching time is recorded until you come back.</span></span></button>
+        <span class="s">Opens YouTube for this topic. Watching time counts until you come back here, then it is saved.</span></span></button>
       <div style="display:flex;flex-wrap:wrap;gap:0 18px">
         <button class="linkbtn" id="goVideoAll">Search all of YouTube</button>
         <button class="linkbtn" id="goPaper">Study from a paper book (timer only)</button>
@@ -212,7 +251,7 @@ function renderPrep(){
     savePrep(); renderPrep();
   });
   if (a){
-    tick = setInterval(() => { const c = $("#pclock"); if (c) c.textContent = clock(Date.now() - a.start); }, 1000);
+    tick = setInterval(() => { const c = $("#pclock"); if (c) c.textContent = clock(activeMs(getActive())); }, 1000);
     $("#pstop").onclick = () => {
       const v = $("#vlink");
       if (v && v.value.trim()){ const cur = getActive(); cur.url = v.value.trim(); setActive(cur); }
@@ -614,12 +653,12 @@ function renderReader(view){
   if (!book){ pop(); return; }
   if (!view.started){
     view.started = true;
-    startSession({type: "study", topic: view.topic, source: `Campbell's: ${view.title} (p. ${view.page})`});
+    startSession({type: "study", topic: view.topic, source: `Campbell's: ${view.title} (p. ${view.page})`, screenOnly: true});
     view.onLeave = () => { view.closed = true; if (observer) observer.disconnect(); stopSession(true); };
   }
   view.zoom = view.zoom || 1;
   const a = getActive();
-  const head = () => { const x = getActive(); $("#title").textContent = `📖 ${x ? clock(Date.now() - x.start) : ""} · ${view.title}`; };
+  const head = () => { const x = getActive(); $("#title").textContent = `📖 ${x ? clock(activeMs(x)) : ""} · ${view.title}`; };
   head();
   tick = setInterval(head, 1000);
   $("#main").innerHTML = `

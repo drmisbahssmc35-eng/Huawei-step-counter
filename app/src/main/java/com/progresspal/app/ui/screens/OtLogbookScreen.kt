@@ -139,9 +139,15 @@ fun OtLogbookScreen(onBack: () -> Unit) {
     DisposableEffect(lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_RESUME) web.evaluateJavascript("window.onAppResume && window.onAppResume()", null)
+            // Reading in Campbell's only counts while it is on screen.
+            if (e == Lifecycle.Event.ON_PAUSE) web.evaluateJavascript("window.onAppPause && window.onAppPause()", null)
         }
         lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs); bridge.close(); web.destroy() }
+        onDispose {
+            lifecycle.removeObserver(obs)
+            // Leaving the Logbook: save the reading now, then close the page.
+            web.evaluateJavascript("window.onAppPause && window.onAppPause()") { main.postDelayed({ bridge.close(); web.destroy() }, 50) }
+        }
     }
     AndroidView({ web }, Modifier.fillMaxSize().background(Color(0xFF0F172A)).safeDrawingPadding())
 }

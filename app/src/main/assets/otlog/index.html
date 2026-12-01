@@ -236,10 +236,14 @@ function renderHome(){
 }
 function stopTimer(){
   const t = getTimer(); if (!t) return;
-  const mins = Math.max(1, Math.round((Date.now() - t.start) / 60000));
+  const now = Date.now();
+  // OT time = Start OT → Stop OT, minus any reading / video done in this app meanwhile.
+  const overlap = s => Math.max(0, Math.min(now, s.start + (Number(s.minutes) || 0) * 60000) - Math.max(t.start, s.start));
+  const prepMs = (typeof prepSessions !== "undefined" ? prepSessions : []).reduce((a, s) => a + overlap(s), 0);
+  const mins = Math.max(1, Math.round((now - t.start - prepMs) / 60000));
   setTimer(null);
   const e = newEntry(t.start, mins); e.op = t.op || "";
-  push({kind:"form", entry:e, fromTimer:true});
+  push({kind:"form", entry:e, fromTimer:true, prepExcluded: Math.round(prepMs / 60000)});
 }
 function newEntry(start, duration){
   return {id:null, start, duration, role:"", op:"", studied:"", studyNotes:"", watched:"", videoLinks:"", videoMinutes:"", difficulties:"", learned:""};
@@ -281,7 +285,7 @@ function renderForm(view){
   $("#title").textContent = e.id ? "Edit case" : "Log this operation";
   const seg = (field, opts, cls="") => `<div class="seg ${cls}" data-field="${field}">${opts.map(o => `<button type="button" data-v="${o}" class="${e[field] === o ? "on" : ""}">${o}</button>`).join("")}</div>`;
   $("#main").innerHTML = `
-    ${view.fromTimer ? `<div class="card small" style="background:#e9f5ef;border-color:#bfe0cc">✅ Timer stopped — time invested <b>${fmtDur(e.duration)}</b>. Fill in the details below.</div>` : ""}
+    ${view.fromTimer ? `<div class="card small" style="background:#e9f5ef;border-color:#bfe0cc">✅ Timer stopped — time in OT <b>${fmtDur(e.duration)}</b>${view.prepExcluded ? ` (${fmtDur(view.prepExcluded)} of reading / video during it not counted)` : ""}. Fill in the details below.</div>` : ""}
     <div class="card">
       <label class="f" style="margin-top:0">Your role</label>
       ${seg("role", ["Performed","Assisted","Observed"], "role")}
