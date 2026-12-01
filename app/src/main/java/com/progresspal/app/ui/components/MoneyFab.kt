@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /**
- * Floating money button on every page: tap = add a transaction in Money Management;
+ * Floating money button on every page: tap = open Money Management (its home screen);
  * drag = move it out of the way (it remembers where you left it).
  */
 @Composable
@@ -75,7 +75,7 @@ fun MoneyFab(onClick: () -> Unit) {
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Text("৳+", color = Color.White, fontSize = 17.sp)
+            Text("৳", color = Color.White, fontSize = 22.sp)
         }
     }
 }

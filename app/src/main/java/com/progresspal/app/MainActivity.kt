@@ -194,10 +194,10 @@ fun App() {
     }
     // On every page: a small button that opens Simple Time Tracker…
     com.progresspal.app.ui.components.SttLauncherFab()
-    // …and one that adds a Money Management transaction (not inside Money, which has its own +).
+    // …and one that opens Money Management (hidden inside it).
     val current by nav.currentBackStackEntryAsState()
     if (current?.destination?.route?.startsWith("money") != true) {
-        com.progresspal.app.ui.components.MoneyFab { nav.navigate("money?add=true") }
+        com.progresspal.app.ui.components.MoneyFab { nav.navigate("money") { launchSingleTop = true } }
     }
     }
 }
