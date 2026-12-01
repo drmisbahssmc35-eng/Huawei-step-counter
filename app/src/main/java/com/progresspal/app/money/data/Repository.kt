@@ -46,6 +46,37 @@ class Repository(private val db: AppDatabase) {
         dao.upsertTxn(Txn(amount = received, type = TxType.INCOME, categoryId = inCat, walletId = toId, date = date, note = note, transferGroup = g))
     }
 
+    /**
+     * Wallet menu → Transfer money: [amount] leaves [fromId] and arrives in [toId]; both sides can be
+     * left out of reports, and an optional [fee] is charged to the sending wallet as "Transfer fee".
+     */
+    suspend fun transferMoney(fromId: Long, toId: Long, amount: Double, date: Long, note: String, exclude: Boolean, fee: Double) = db.withTransaction {
+        val outCat = systemCategory(TxType.EXPENSE, CatGroup.TRANSFER, "Outgoing transfer", "⬆️")
+        val inCat = systemCategory(TxType.INCOME, CatGroup.TRANSFER, "Incoming transfer", "⬇️")
+        val g = UUID.randomUUID().toString()
+        dao.upsertTxn(Txn(amount = amount, type = TxType.EXPENSE, categoryId = outCat, walletId = fromId, date = date, note = note, transferGroup = g, excludeFromReport = exclude))
+        dao.upsertTxn(Txn(amount = amount, type = TxType.INCOME, categoryId = inCat, walletId = toId, date = date, note = note, transferGroup = g, excludeFromReport = exclude))
+        if (fee > 0) {
+            val feeCat = dao.allCategories().firstOrNull { it.type == TxType.EXPENSE && it.name.equals("Transfer fee", true) }?.id
+                ?: dao.upsertCategory(Category(name = "Transfer fee", icon = "💸", type = TxType.EXPENSE))
+            dao.upsertTxn(Txn(amount = fee, type = TxType.EXPENSE, categoryId = feeCat, walletId = fromId, date = date, note = "Transfer fee" + if (note.isNotBlank()) " · $note" else ""))
+        }
+    }
+
+    /** Wallet menu → Adjust Balance: adds the difference as an "Adjust Balance" transaction (left out of reports). */
+    suspend fun adjustBalance(walletId: Long, current: Double, target: Double) {
+        val diff = target - current
+        if (kotlin.math.abs(diff) < 0.005) return
+        val type = if (diff > 0) TxType.INCOME else TxType.EXPENSE
+        val cat = dao.allCategories().firstOrNull { it.type == type && it.name.equals("Adjust Balance", true) }?.id
+            ?: dao.upsertCategory(Category(name = "Adjust Balance", icon = "⚖️", type = type))
+        dao.upsertTxn(Txn(amount = kotlin.math.abs(diff), type = type, categoryId = cat, walletId = walletId,
+            date = java.time.LocalDate.now().toEpochDay(), note = "Balance adjusted", excludeFromReport = true))
+    }
+
+    /** Wallet menu → Delete transactions. */
+    suspend fun deleteTxns(list: List<Txn>) = db.withTransaction { list.forEach { deleteTxn(it) } }
+
     /** Saves a wallet; when [currentBalance] is given, the opening balance is set so the wallet shows that balance. */
     suspend fun saveWallet(w: Wallet, currentBalance: Double?): Long {
         val initial = when {

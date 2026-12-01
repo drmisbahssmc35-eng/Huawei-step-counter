@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ private val tabs = listOf(
     TabItem("home", "Home", Icons.Filled.Home),
     TabItem("transactions", "Transactions", Icons.Filled.AccountBalanceWallet),
     TabItem("budgets", "Budgets", Icons.Filled.PieChart),
+    TabItem("links", "Cards", Icons.Filled.CreditCard),
     TabItem("account", "Account", Icons.Filled.Person),
 )
 
@@ -85,6 +87,11 @@ fun App(startAdd: Boolean = false, onAddDone: () -> Unit = {}) {
             composable("home") { HomeScreen(vm, nav) }
             composable("transactions") { TransactionsScreen(vm, nav) }
             composable("budgets") { BudgetsScreen(vm, nav) }
+            composable("links") { LinksScreen(vm, nav) }
+            composable("card") { com.progresspal.app.money.cards.CreditCardScreen { nav.popBackStack() } }
+            composable("transfer/{from}", listOf(navArgument("from") { type = NavType.LongType })) {
+                TransferScreen(vm, nav, it.arguments?.getLong("from") ?: 0L)
+            }
             composable("account") { AccountScreen(vm, nav) }
             composable("txn/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                 TxnEditScreen(vm, nav, it.arguments?.getLong("id") ?: 0L)

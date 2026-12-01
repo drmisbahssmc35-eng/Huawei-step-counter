@@ -34,6 +34,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** null = Total (all wallets included in total) */
     var selectedWallet by mutableStateOf<Long?>(null)
     var selectedMonth by mutableStateOf(YearMonth.now())
+    /** Wallet menu → Select time range: a custom from–to period instead of the month tabs (null = months). */
+    var range by mutableStateOf<Pair<java.time.LocalDate, java.time.LocalDate>?>(null)
+    /** Wallet menu → View by category (instead of by day). */
+    var byCategory by mutableStateOf(false)
 
     var hideBalance by mutableStateOf(prefs.getBoolean("hide", false))
         private set
