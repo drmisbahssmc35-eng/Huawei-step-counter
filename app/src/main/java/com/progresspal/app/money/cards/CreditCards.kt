@@ -46,6 +46,10 @@ data class CardStatement(
     val available: Double? = null,
     val previousBalance: Double? = null,
     val last4: String = "",
+    /** The original statement kept on the phone (PDF or photo), if any. */
+    val file: String? = null,
+    /** "email" or "upload". */
+    val origin: String = "email",
 )
 
 @Serializable
@@ -85,6 +89,7 @@ object CreditCards {
         appContext = context.applicationContext
         file = File(appContext.filesDir, "credit_cards.json")
         if (file.exists()) runCatching { _data.value = json.decodeFromString<CardData>(file.readText()) }
+        runCatching { scheduleAutoSync() }
     }
 
     @Synchronized
@@ -97,8 +102,8 @@ object CreditCards {
     // ───── Settings / account ─────
 
     fun connected() = GmailAccount.email(appContext) != null
-    fun connect(email: String, appPassword: String) = GmailAccount.save(appContext, email.trim(), appPassword.replace(" ", ""))
-    fun disconnect() = GmailAccount.clear(appContext)
+    fun connect(email: String, appPassword: String) { GmailAccount.save(appContext, email.trim(), appPassword.replace(" ", "")); scheduleAutoSync() }
+    fun disconnect() { GmailAccount.clear(appContext); scheduleAutoSync() }
     fun setBank(domain: String, name: String) = update { it.copy(bankDomain = domain.trim().lowercase(), bankName = name.trim()) }
     fun setLimit(v: Double?) = update { it.copy(creditLimit = v) }
     fun setLast4(v: String) = update { it.copy(last4 = v.filter(Char::isDigit).takeLast(4)) }
@@ -134,7 +139,8 @@ object CreditCards {
                 for (pdf in m.pdfs) {
                     val pw = last4.ifBlank { _data.value.last4 }
                     val text = StatementPdf.text(pdf, pw) ?: continue
-                    val st = StatementPdf.parse(text, m.id) ?: continue
+                    val st0 = StatementPdf.parse(text, m.id) ?: continue
+                    val st = st0.copy(file = keepFile(pdf, "${st0.statementDate}.pdf"))
                     newSt += st; statements++
                     newTx += StatementPdf.lines(text, m.id)
                     StatementPdf.usdRate(text)?.let { rate = it }
@@ -154,12 +160,97 @@ object CreditCards {
                     creditLimit = x.creditLimit ?: sts.lastOrNull()?.creditLimit,
                 )
             }
+            lastNewAlerts = newTx.filter { it.source == "alert" }
             "Synced · $alerts new alerts" + if (statements > 0) ", $statements statements" else ""
         } catch (e: Exception) {
             val msg = GmailAccount.explain(e)
             update { it.copy(lastError = msg) }
             msg
         } finally { _syncing.value = false }
+    }
+
+    /** Alerts found by the last sync (for the background sync's notification). */
+    var lastNewAlerts: List<CardTxn> = emptyList()
+        private set
+
+    private fun keepFile(bytes: ByteArray, name: String): String? = runCatching {
+        val dir = File(appContext.filesDir, "cardstatements").apply { mkdirs() }
+        File(dir, name).apply { writeBytes(bytes) }.absolutePath
+    }.getOrNull()
+
+    // ───── Uploaded statements (PDF or photo) ─────
+
+    /** What was read from an uploaded statement, for the person to check before saving. */
+    data class Draft(val statement: CardStatement, val lines: List<CardTxn>, val note: String)
+
+    /** Reads an uploaded PDF (opened with the card's last 4 digits if protected) or a JPG/PNG photo (on-device text recognition). */
+    suspend fun readUpload(uri: android.net.Uri): Draft = withContext(Dispatchers.IO) {
+        val cr = appContext.contentResolver
+        val mime = cr.getType(uri).orEmpty()
+        val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not open the file")
+        val isPdf = mime.contains("pdf") || (bytes.size > 4 && String(bytes, 0, 4) == "%PDF")
+        val id = "upload-" + System.currentTimeMillis()
+        val text: String = if (isPdf) {
+            StatementPdf.text(bytes, _data.value.last4) ?: StatementPdf.text(bytes, "")
+                ?: error(if (_data.value.last4.isBlank()) "This PDF is protected — set the card's last 4 digits in ⚙ first" else "Couldn't open this PDF with the card's last 4 digits")
+        } else StatementOcr.read(appContext, uri)
+        val parsed = StatementPdf.parse(text, id)
+        val lines = StatementPdf.lines(text, id)
+        val today = LocalDate.now()
+        val st = (parsed ?: CardStatement(id = id, statementDate = today.toString(), dueDate = today.plusDays(20).toString(), totalDue = 0.0, minDue = 0.0))
+            .copy(file = keepFile(bytes, id + if (isPdf) ".pdf" else ".jpg"), origin = "upload")
+        Draft(st, lines, when {
+            parsed == null -> "Couldn't read the figures — please type them in."
+            !isPdf -> "Read from the photo — please check the figures."
+            else -> "Read from the PDF — check and save."
+        })
+    }
+
+    /** Saves a statement (replacing one with the same statement date) and its lines. */
+    fun saveStatement(st: CardStatement, lines: List<CardTxn>) = update { x ->
+        val old = x.statements.filter { it.statementDate == st.statementDate || it.id == st.id }
+        val oldIds = old.map { it.id }.toSet()
+        val keptTx = x.txns.filterNot { t -> t.source == "statement" && oldIds.any { t.id.startsWith("st-$it-") } }
+        val all = keptTx + lines
+        val stLines = all.filter { it.source == "statement" }
+        val txns = all.filter { t ->
+            t.source != "alert" || stLines.none { s -> sameDay(s.at, t.at) && s.credit == t.credit && (kotlin.math.abs(s.amount - t.amount) < 0.01 || kotlin.math.abs(s.bdt - t.bdt) < 1.0) }
+        }.distinctBy { it.id }.sortedBy { it.at }
+        x.copy(
+            statements = (x.statements - old.toSet() + st).sortedBy { it.statementDate }, txns = txns,
+            creditLimit = x.creditLimit ?: st.creditLimit, last4 = x.last4.ifBlank { st.last4 },
+        )
+    }
+
+    fun deleteStatement(st: CardStatement) = update { x ->
+        st.file?.let { runCatching { File(it).delete() } }
+        x.copy(statements = x.statements.filterNot { it.id == st.id }, txns = x.txns.filterNot { it.source == "statement" && it.id.startsWith("st-${st.id}-") })
+    }
+
+    /** A statement's own lines. */
+    fun linesOf(st: CardStatement, d: CardData = _data.value) = d.txns.filter { it.source == "statement" && it.id.startsWith("st-${st.id}-") }.sortedBy { it.at }
+
+    /** Groups a statement's lines: purchases, returns, fees & charges, EMI, payments. */
+    fun kindOf(t: CardTxn): String {
+        val s = t.description.lowercase()
+        return when {
+            s.contains("payment received") || (t.credit && s.contains("payment")) -> "Payments"
+            s.contains("return") || s.contains("reversal") || s.contains(" rev") || s.endsWith("rev") || t.credit -> "Returns & reversals"
+            s.contains("installment") || s.contains("instalment") || s.contains("emi") -> "EMI"
+            s.contains("fee") || s.contains("charge") || s.contains("vat") || s.contains("interest") || s.contains("excise") -> "Fees & charges"
+            else -> "Purchases"
+        }
+    }
+
+    // ───── Automatic sync (every hour in the background) ─────
+
+    fun scheduleAutoSync() {
+        val wm = androidx.work.WorkManager.getInstance(appContext)
+        if (!connected()) { wm.cancelUniqueWork("card-sync"); return }
+        val req = androidx.work.PeriodicWorkRequestBuilder<CardSyncWorker>(1, java.util.concurrent.TimeUnit.HOURS)
+            .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+            .build()
+        wm.enqueueUniquePeriodicWork("card-sync", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
     private fun sameDay(a: Long, b: Long) = day(a) == day(b)

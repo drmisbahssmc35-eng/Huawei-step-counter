@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -88,6 +90,34 @@ fun CreditCardScreen(onBack: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var paying by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
+    var showConnect by remember { mutableStateOf(false) }
+    var openSt by rememberSaveable { mutableStateOf<String?>(null) }
+    var draft by remember { mutableStateOf<CreditCards.Draft?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    val upload = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            reading = true
+            runCatching { CreditCards.readUpload(uri) }.onSuccess { draft = it }.onFailure { msg = it.message ?: "Couldn't read this file" }
+            reading = false
+        }
+    }
+    // A month's statement opened full screen.
+    d.statements.firstOrNull { it.id == openSt }?.let { st ->
+        BackHandler { openSt = null }
+        StatementDetail(st, d, onBack = { openSt = null }, onDelete = { CreditCards.deleteStatement(st); openSt = null })
+        return
+    }
+    if (showConnect && !connected) {
+        BackHandler { showConnect = false }
+        Column(Modifier.fillMaxSize().background(Color.Black)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showConnect = false }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                Text("Connect Gmail", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            }
+            ConnectGmail { connected = true; showConnect = false; scope.launch { msg = CreditCards.sync() } }
+        }
+        return
+    }
     BackHandler(onBack = onBack)
 
     // Fresh data whenever the screen opens (at most every 15 minutes).
@@ -105,7 +135,6 @@ fun CreditCardScreen(onBack: () -> Unit) {
                 TextButton(onClick = { settings = true }) { Text("⚙") }
             }
         }
-        if (!connected) { ConnectGmail { connected = true }; return@Column }
 
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -114,6 +143,16 @@ fun CreditCardScreen(onBack: () -> Unit) {
                     (line ?: "") + (if (d.lastSync > 0) "  ·  last sync " + java.time.Instant.ofEpochMilli(d.lastSync).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM, h:mm a")) else ""),
                     color = if (d.lastError != null && msg == null) Red else Muted, fontSize = 11.sp,
                 )
+            }
+            if (!connected) item {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                    Text("Automatic sync is off", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Connect Gmail to read card alerts and e-statements automatically (every hour). You can also upload statements below.", color = Muted, fontSize = 12.sp)
+                    Row {
+                        TextButton(onClick = { showConnect = true }) { Text("Connect Gmail") }
+                        TextButton(onClick = { settings = true }) { Text("⚙ Card settings") }
+                    }
+                }
             }
             item { Summary(d) }
             item {
@@ -165,15 +204,26 @@ fun CreditCardScreen(onBack: () -> Unit) {
                     }
                 }
                 else -> {
-                    if (d.statements.isEmpty()) item { Empty("No e-statement read yet. Tap Sync (the card's last 4 digits open the PDF).") }
-                    items(d.statements.sortedByDescending { it.statementDate }, key = { "s" + it.statementDate }) { s ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).padding(12.dp)) {
-                            Text("Statement " + LocalDate.parse(s.statementDate).format(DateTimeFormatter.ofPattern("d MMM yyyy")), color = Color.White, fontWeight = FontWeight.SemiBold)
+                    item {
+                        Button(onClick = { upload.launch(arrayOf("application/pdf", "image/jpeg", "image/png", "image/*")) }, enabled = !reading, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (reading) "Reading the statement…" else "⬆ Upload a statement (PDF or JPG)")
+                        }
+                        Text("PDF from the bank (opened with the card's last 4 digits) or a photo of a paper statement. You can check the figures before saving.", color = Muted, fontSize = 11.sp)
+                    }
+                    if (d.statements.isEmpty()) item { Empty("No statements yet." + if (connected) " E-statements arrive by sync." else "") }
+                    items(d.statements.sortedByDescending { it.statementDate }, key = { "s" + it.id }) { s ->
+                        val lines = CreditCards.linesOf(s, d)
+                        val spent = lines.filter { !it.credit }.sumOf { it.bdt }
+                        val back = lines.filter { it.credit }.sumOf { it.bdt }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).clickable { openSt = s.id }.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(monthName(s), Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Text(if (s.origin == "upload") "uploaded" else "e-mail", color = Muted, fontSize = 11.sp)
+                                Text("  ›", color = Muted)
+                            }
                             Kv("Total amount due", tk(s.totalDue)); Kv("Minimum due", tk(s.minDue))
                             Kv("Payment due date", LocalDate.parse(s.dueDate).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")))
-                            s.previousBalance?.let { Kv("Previous balance", tk(it)) }
-                            s.creditLimit?.let { Kv("Credit limit", tk(it)) }
-                            s.available?.let { Kv("Available limit", tk(it)) }
+                            if (lines.isNotEmpty()) Text("${lines.size} lines · spent ${tk(spent)} · paid / back ${tk(back)}", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }
@@ -189,6 +239,7 @@ fun CreditCardScreen(onBack: () -> Unit) {
     }
 
     if (paying) PaymentDialog { paying = false }
+    draft?.let { dr -> ReviewDialog(dr, onCancel = { dr.statement.file?.let { f -> runCatching { java.io.File(f).delete() } }; draft = null }) { st -> CreditCards.saveStatement(st, dr.lines); draft = null; msg = "Statement saved"; tab = 2 } }
     if (settings) SettingsDialog(d, onDisconnect = { CreditCards.disconnect(); connected = false; settings = false }) { settings = false }
 }
 
@@ -343,5 +394,151 @@ private fun SettingsDialog(d: CardData, onDisconnect: () -> Unit, onDone: () -> 
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
+}
+
+
+private fun monthName(s: CardStatement): String {
+    // The statement covers the month before its date when it's issued early in a month.
+    val d = LocalDate.parse(s.statementDate)
+    val m = if (d.dayOfMonth <= 10) d.minusMonths(1) else d
+    return m.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+}
+
+/** A month's statement in full: figures, a summary by kind and every line by date, plus the original file. */
+@Composable
+private fun StatementDetail(st: CardStatement, d: CardData, onBack: () -> Unit, onDelete: () -> Unit) {
+    val ctx = LocalContext.current
+    val lines = CreditCards.linesOf(st, d)
+    var confirm by remember { mutableStateOf(false) }
+    var showImage by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+            Column(Modifier.weight(1f)) {
+                Text(monthName(st), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                Text("Statement of " + LocalDate.parse(st.statementDate).format(DateTimeFormatter.ofPattern("d MMM yyyy")), color = Muted, fontSize = 12.sp)
+            }
+            TextButton(onClick = { confirm = true }) { Text("Delete", color = Red) }
+        }
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFF263238), Color(0xFF0D47A1)))).padding(14.dp)) {
+                    st.previousBalance?.let { Kv("Previous balance", tk(it)) }
+                    Kv("Closing balance / total due", tk(st.totalDue))
+                    Kv("Minimum amount due", tk(st.minDue))
+                    Kv("Payment due date", LocalDate.parse(st.dueDate).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")))
+                    st.creditLimit?.let { Kv("Credit limit", tk(it)) }
+                    st.available?.let { Kv("Available limit", tk(it)) }
+                }
+            }
+            if (lines.isNotEmpty()) item {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).padding(12.dp)) {
+                    Text("Summary", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    listOf("Purchases", "EMI", "Fees & charges", "Returns & reversals", "Payments").forEach { k ->
+                        val list = lines.filter { CreditCards.kindOf(it) == k }
+                        if (list.isNotEmpty()) {
+                            val sum = list.sumOf { if (it.credit) -it.bdt else it.bdt }
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                Text("$k (${list.size})", Modifier.weight(1f), color = Muted, fontSize = 13.sp)
+                                Text(tk(sum), color = if (sum < 0) Green else Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    val spent = lines.filter { !it.credit }.sumOf { it.bdt }
+                    val back = lines.filter { it.credit }.sumOf { it.bdt }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Text("This month: spent ${tk(spent)} · paid / back ${tk(back)}", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+            if (lines.isEmpty()) item { Empty("No lines were read from this statement.") }
+            lines.groupBy { CreditCards.day(it.at) }.toSortedMap().forEach { (day, list) ->
+                item(key = "l$day") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).padding(12.dp)) {
+                        Text(day.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        list.forEach { t ->
+                            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(t.description, color = Color.White, fontSize = 13.sp)
+                                    Text(CreditCards.kindOf(t) + if (t.currency != "BDT") " · ${t.currency} ${"%.2f".format(t.amount)}" else "", color = Muted, fontSize = 11.sp)
+                                }
+                                Text((if (t.credit) "+" else "−") + tk(t.bdt), color = if (t.credit) Green else Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+            st.file?.let { path ->
+                item {
+                    TextButton(onClick = {
+                        if (path.endsWith(".pdf")) runCatching {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".readingfiles", java.io.File(path))
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }.onFailure { com.progresspal.app.ui.components.toast(ctx, "No app to open PDFs (the bank's password is the card's last 4 digits)") }
+                        else showImage = true
+                    }) { Text(if (path.endsWith(".pdf")) "📄 Open the original PDF" else "🖼 View the original photo") }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
+    if (showImage) st.file?.let { path ->
+        val bmp = remember(path) { runCatching { android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showImage = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxSize().background(Color.Black).clickable { showImage = false }, verticalArrangement = Arrangement.Center) {
+                if (bmp != null) androidx.compose.foundation.Image(bmp, "Statement photo", Modifier.fillMaxWidth())
+                else Text("Can't show this photo", color = Color.White)
+            }
+        }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Delete this statement?") },
+        text = { Text("Its lines are removed from the history and balance sheet.") },
+        confirmButton = { TextButton(onClick = { confirm = false; onDelete() }) { Text("Delete", color = Red) } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+    )
+}
+
+/** Check (and correct) what was read from an uploaded statement before saving it. */
+@Composable
+private fun ReviewDialog(dr: CreditCards.Draft, onCancel: () -> Unit, onSave: (CardStatement) -> Unit) {
+    val st = dr.statement
+    fun f(v: Double?) = v?.let { "%.2f".format(it) } ?: ""
+    var stDate by remember { mutableStateOf(st.statementDate) }
+    var due by remember { mutableStateOf(st.dueDate) }
+    var total by remember { mutableStateOf(f(st.totalDue)) }
+    var min by remember { mutableStateOf(f(st.minDue)) }
+    var limit by remember { mutableStateOf(f(st.creditLimit)) }
+    var avail by remember { mutableStateOf(f(st.available)) }
+    var prev by remember { mutableStateOf(f(st.previousBalance)) }
+    val num = { s: String -> s.replace(",", "").trim().toDoubleOrNull() }
+    val ok = runCatching { LocalDate.parse(stDate.trim()); LocalDate.parse(due.trim()) }.isSuccess && num(total) != null
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Check the statement") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(dr.note + if (dr.lines.isNotEmpty()) " ${dr.lines.size} lines found." else "", fontSize = 12.sp)
+                OutlinedTextField(stDate, { stDate = it }, label = { Text("Statement date (yyyy-mm-dd)") }, singleLine = true)
+                OutlinedTextField(due, { due = it }, label = { Text("Payment due date (yyyy-mm-dd)") }, singleLine = true)
+                OutlinedTextField(total, { total = it }, label = { Text("Total amount due ৳") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(min, { min = it }, label = { Text("Minimum due ৳") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(prev, { prev = it }, label = { Text("Previous balance ৳ (optional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(limit, { limit = it }, label = { Text("Credit limit ৳ (optional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(avail, { avail = it }, label = { Text("Available limit ৳ (optional)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = {
+                onSave(st.copy(
+                    statementDate = LocalDate.parse(stDate.trim()).toString(), dueDate = LocalDate.parse(due.trim()).toString(),
+                    totalDue = num(total) ?: 0.0, minDue = num(min) ?: 0.0, creditLimit = num(limit), available = num(avail), previousBalance = num(prev),
+                ))
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
     )
 }

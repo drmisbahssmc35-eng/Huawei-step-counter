@@ -2,4 +2,5 @@
 <paths>
     <files-path name="books" path="books/" />
     <cache-path name="otcam" path="otcam/" />
+    <files-path name="cardstatements" path="cardstatements/" />
 </paths>
