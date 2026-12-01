@@ -160,6 +160,7 @@ fun App() {
                 onOpenArthro = { nav.navigate("arthro") },
                 onOpenPpt = { nav.navigate("ppt") },
                 onOpenOt = { nav.navigate("otlog") },
+                onOpenMoney = { nav.navigate("money") },
             )
         }
         composable("project/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
@@ -174,6 +175,7 @@ fun App() {
         composable("challenge") { ChallengeScreen(data, back) { nav.navigate("history") } }
         composable("history") { ChallengeHistoryScreen(data, back) }
         composable("backup") { BackupScreen(data, back) }
+        composable("money") { com.progresspal.app.money.MoneyScreen(back) }
         composable("otlog") { com.progresspal.app.ui.screens.OtLogbookScreen(back) }
         composable("ppt") { com.progresspal.app.ppt.PptScreen(back) }
         composable("arthro") { com.progresspal.app.ui.screens.ArthroscopyScreen(back) }

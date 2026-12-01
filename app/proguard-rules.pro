@@ -17,3 +17,6 @@
 -dontwarn com.tom_roush.**
 -dontwarn com.gemalto.jp2.**
 -dontwarn org.bouncycastle.**
+
+# Money Management: Room entities and backup classes
+-keep class com.progresspal.app.money.data.** { *; }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.MedicalServices
@@ -87,6 +88,7 @@ fun HomeScreen(
     onOpenArthro: () -> Unit,
     onOpenPpt: () -> Unit,
     onOpenOt: () -> Unit,
+    onOpenMoney: () -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(today()) }
     var showAdd by remember { mutableStateOf(false) }
@@ -151,6 +153,7 @@ fun HomeScreen(
             LinkCard(Icons.Filled.MedicalServices, Brand.blue, "Arthroscopy Master", "30-day knee arthroscopy course (Bengali)", onOpenArthro)
             LinkCard(Icons.Filled.AccountTree, Brand.purple, "Project Progress Tracker", "Projects › tasks › 3 sub-levels · live time bars", onOpenPpt)
             LinkCard(Icons.Filled.LocalHospital, Brand.coral, "Operation Theatre Logbook", "OT timer · case log · prepare for OT", onOpenOt)
+            LinkCard(Icons.Filled.AccountBalanceWallet, Brand.green, "Money Management", "Wallets, budgets, reports · syncs with Money Lover", onOpenMoney)
             LinkCard(Icons.AutoMirrored.Filled.TrendingUp, Brand.purple, "Analytics", "View your productivity insights", onOpenAnalytics)
             if (doneCount > 0) {
                 Spacer(Modifier.height(12.dp))
