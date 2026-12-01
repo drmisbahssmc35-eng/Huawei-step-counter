@@ -260,9 +260,11 @@ private fun Summary(d: CardData) {
             if (d.last4.isNotBlank()) Text("•••• ${d.last4}", color = Color.White.copy(alpha = .8f))
         }
         Spacer(Modifier.height(10.dp))
-        Text("Current loan (outstanding)", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
-        Text(tk(loan), color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
-        if (st != null) Text("Statement ${LocalDate.parse(st.statementDate).format(DateTimeFormatter.ofPattern("d MMM"))}: ${tk(st.totalDue)} + card use since", color = Color.White.copy(alpha = .6f), fontSize = 11.sp)
+        // Current loan = the limit in use, EMI included (credit limit − available balance).
+        Text("Current loan (limit in use, incl. EMI)", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
+        Text(tk(used ?: loan), color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
+        if (used == null) Text("Set the credit limit in ⚙ to see the limit in use; showing the billed balance meanwhile.", color = Amber, fontSize = 11.sp)
+        Text("Billed balance (statement + card use since): ${tk(loan)}", color = Color.White.copy(alpha = .6f), fontSize = 11.sp)
         Spacer(Modifier.height(10.dp))
         if (dueDate != null && days != null) {
             val col = when { days < 0 -> Red; days <= 3 -> Amber; else -> Color.White }
@@ -281,7 +283,7 @@ private fun Summary(d: CardData) {
         val limit = d.creditLimit
         if (limit != null && used != null) {
             Spacer(Modifier.height(10.dp))
-            Row { Text("Limit in use (incl. EMI)", Modifier.weight(1f), color = Color.White.copy(alpha = .75f), fontSize = 11.sp); Text("${tk(used)} of ${tk(limit)}", color = Color.White, fontSize = 11.sp) }
+            Row { Text("Limit used", Modifier.weight(1f), color = Color.White.copy(alpha = .75f), fontSize = 11.sp); Text("${tk(used)} of ${tk(limit)}", color = Color.White, fontSize = 11.sp) }
             LinearProgressIndicator(progress = { (used / limit).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 4.dp), color = Amber, trackColor = Color.White.copy(alpha = .15f))
         }
         avail?.let { Text("Available now: ${tk(it)}", Modifier.padding(top = 6.dp), color = Color.White.copy(alpha = .85f), fontSize = 12.sp) }
