@@ -73,7 +73,7 @@ dependencies {
     // Credit card section: reads the bank's e-mails from Gmail (IMAP) and keeps the app password encrypted
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")
-    implementation("androidx.security:security-crypto:1.0.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
     // Reading Tracker: book library database and PDF date/time stamping
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
