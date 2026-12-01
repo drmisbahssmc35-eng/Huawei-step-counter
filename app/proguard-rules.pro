@@ -33,3 +33,6 @@
 -dontwarn javax.security.**
 -dontwarn com.google.errorprone.annotations.**
 -keep class com.progresspal.app.money.cards.** { *; }
+-dontwarn javax.annotation.**
+-dontwarn javax.annotation.concurrent.**
+-dontwarn com.google.crypto.tink.**
