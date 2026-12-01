@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Operation Theatre Logbook</title>
+<style>
+  :root{
+    --brand:#0F5257; --brand-2:#13737a; --accent:#E4572E; --ok:#2E8B57;
+    --bg:#F3F7F7; --card:#fff; --ink:#1b2a2b; --muted:#5f7172; --line:#dde6e6;
+    --perf:#0F5257; --assist:#C77D0A; --obs:#5B5FC7;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Roboto,"Segoe UI",sans-serif}
+  header{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;padding:14px 16px 12px;display:flex;align-items:center;gap:10px}
+  header h1{font-size:18px;margin:0;font-weight:650;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header button{background:transparent;border:0;color:#fff;font-size:22px;padding:4px 8px}
+  main{padding:14px 16px 96px;max-width:640px;margin:0 auto}
+  nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;z-index:5}
+  nav button{flex:1;border:0;background:none;padding:10px 4px 12px;color:var(--muted);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px}
+  nav button .ic{font-size:20px}
+  nav button.on{color:var(--brand);font-weight:650}
+  .card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06);border:1px solid var(--line)}
+  .card h2{font-size:15px;margin:0 0 10px;color:var(--brand);display:flex;align-items:center;gap:8px}
+  .muted{color:var(--muted)} .small{font-size:12.5px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;background:var(--brand);color:#fff;cursor:pointer}
+  .btn.block{width:100%} .btn.ghost{background:#e8f0f0;color:var(--brand)} .btn.danger{background:#fbe5df;color:#b23a17}
+  .btn.big{padding:18px;font-size:18px;border-radius:16px}
+  .btn.stop{background:var(--accent)}
+  .row{display:flex;gap:8px;align-items:center} .row>*{flex:1}
+  .timer{font-variant-numeric:tabular-nums;font-size:46px;font-weight:700;text-align:center;letter-spacing:1px;color:var(--brand);margin:4px 0}
+  .timer.idle{color:#9fb1b2}
+  .pulse{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);animation:p 1.2s infinite}
+  @keyframes p{50%{opacity:.25}}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+  .stat{background:#f1f6f6;border-radius:10px;padding:8px 4px}
+  .stat b{display:block;font-size:22px;line-height:1.1}
+  .stat span{font-size:11.5px;color:var(--muted)}
+  .stat.p b{color:var(--perf)} .stat.a b{color:var(--assist)} .stat.o b{color:var(--obs)}
+  .tag{display:inline-block;font-size:11.5px;font-weight:650;padding:2px 8px;border-radius:20px;color:#fff;white-space:nowrap}
+  .tag.Performed{background:var(--perf)} .tag.Assisted{background:var(--assist)} .tag.Observed{background:var(--obs)}
+  .item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+  .item:first-child{border-top:0}
+  .item .t{flex:1;min-width:0} .item .t b{display:block;overflow-wrap:anywhere}
+  label.f{display:block;font-weight:600;margin:14px 0 6px;font-size:14px}
+  input[type=text],input[type=url],input[type=number],input[type=datetime-local],input[type=search],textarea,select{width:100%;padding:11px 12px;border:1px solid #c9d6d6;border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+  textarea{min-height:84px;resize:vertical}
+  input:focus,textarea:focus{outline:2px solid var(--brand-2);border-color:transparent}
+  .seg{display:flex;background:#e8f0f0;border-radius:12px;padding:4px;gap:4px}
+  .seg button{flex:1;border:0;background:none;padding:10px 4px;border-radius:9px;font:inherit;font-weight:600;color:var(--muted)}
+  .seg button.on{background:#fff;color:var(--brand);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .seg.role button.on[data-v=Performed]{background:var(--perf);color:#fff}
+  .seg.role button.on[data-v=Assisted]{background:var(--assist);color:#fff}
+  .seg.role button.on[data-v=Observed]{background:var(--obs);color:#fff}
+  .similar{margin-top:8px;background:#fff7e6;border:1px solid #f1d9a6;border-radius:10px;padding:10px 12px;font-size:13.5px}
+  .similar b.n{font-size:17px;color:#8a5300}
+  .similar ul{margin:6px 0 0;padding-left:18px}
+  .hint{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .detail dt{font-weight:650;color:var(--brand);margin-top:12px;font-size:13px;text-transform:uppercase;letter-spacing:.4px}
+  .detail dd{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+  a{color:var(--brand-2)}
+  .empty{text-align:center;color:var(--muted);padding:18px 0}
+  .day{font-size:13px;font-weight:700;color:var(--muted);margin:16px 2px 6px;text-transform:uppercase;letter-spacing:.4px}
+  .toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#1b2a2b;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90%;text-align:center}
+  .hidden{display:none!important}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+  .chips button{border:1px solid #c9d6d6;background:#fff;border-radius:20px;padding:6px 12px;font:inherit;font-size:13px;color:var(--muted)}
+  .chips button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .bar{height:8px;border-radius:4px;background:#e8f0f0;overflow:hidden;display:flex;margin-top:6px}
+  .bar i{display:block;height:100%}
+</style>
+</head>
+<body>
+<header>
+  <button id="backBtn" class="hidden" aria-label="Back">←</button>
+  <h1 id="title">OT Logbook</h1>
+</header>
+<main id="main"></main>
+<nav id="nav">
+  <button data-tab="home" class="on"><span class="ic">⏱</span>Today</button>
+  <button data-tab="prep"><span class="ic">📖</span>Prepare</button>
+  <button data-tab="history"><span class="ic">📋</span>History</button>
+  <button data-tab="ops"><span class="ic">🩺</span>Operations</button>
+  <button data-tab="more"><span class="ic">⚙</span>Backup</button>
+</nav>
+<input type="file" id="importFile" accept=".json,application/json,text/plain,*/*" class="hidden">
+
+<script>
+"use strict";
+/* ---------------- Storage ---------------- */
+const KEY = "otlog.entries.v1", TKEY = "otlog.timer.v1";
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ toast("Could not save: " + e.message); } }
+};
+let entries = store.get(KEY, []);
+const saveEntries = () => store.set(KEY, entries);
+const getTimer = () => store.get(TKEY, null);   // {start: ms, op: ""}
+const setTimer = t => t ? store.set(TKEY, t) : localStorage.removeItem(TKEY);
+
+/* ---------------- Helpers ---------------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const ROLES = ["Performed", "Assisted", "Observed"];
+const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const fmtDate = ms => new Date(ms).toLocaleDateString(undefined, {day:"numeric", month:"short", year:"numeric"});
+const fmtTime = ms => new Date(ms).toLocaleTimeString(undefined, {hour:"numeric", minute:"2-digit"});
+const fmtDayHead = key => {
+  const today = dayKey(Date.now()), y = dayKey(Date.now() - 864e5);
+  if (key === today) return "Today"; if (key === y) return "Yesterday";
+  const [Y,M,D] = key.split("-").map(Number);
+  return new Date(Y, M-1, D).toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric"});
+};
+const fmtDur = min => { min = Math.round(min || 0); const h = Math.floor(min/60), m = min % 60; return h ? `${h} h ${m} min` : `${m} min`; };
+const clock = ms => { const s = Math.max(0, Math.floor(ms/1000)); return `${pad(Math.floor(s/3600))}:${pad(Math.floor(s/60)%60)}:${pad(s%60)}`; };
+function toast(msg){ document.querySelectorAll(".toast").forEach(x => x.remove()); const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+
+/* ---------- Similar-operation matching ----------
+   "Tibial plateau fracture" and "plateau fracture ORIF" both share the key word "plateau",
+   so they count as the same kind of operation. Generic words are ignored. */
+const STOP = new Set(("a an and the of for with without in on to by via left right lt rt bilateral b/l side " +
+  "fracture fractures fx open closed reduction internal external fixation orif crif orpf crpf " +
+  "repair surgery operation procedure op case revision primary elective emergency " +
+  "removal insertion implant implants under assisted assist").split(/\s+/));
+function keywords(name){
+  return String(name || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/)
+    .filter(w => w.length >= 3 && !STOP.has(w));
+}
+function isSimilar(a, b){
+  const na = a.trim().toLowerCase(), nb = b.trim().toLowerCase();
+  if (!na || !nb) return false;
+  if (na === nb || na.includes(nb) || nb.includes(na)) return true;
+  const kb = new Set(keywords(b));
+  return keywords(a).some(w => kb.has(w));
+}
+function similarTo(name, excludeId){
+  return entries.filter(e => e.id !== excludeId && isSimilar(name, e.op))
+                .sort((x, y) => y.start - x.start);
+}
+function countRoles(list){
+  const c = {Performed:0, Assisted:0, Observed:0, total:list.length, min:0};
+  list.forEach(e => { c[e.role] = (c[e.role] || 0) + 1; c.min += Number(e.duration) || 0; });
+  return c;
+}
+
+/* ---------------- Navigation ---------------- */
+let tab = "home", stack = [];   // stack of sub-views (form / detail)
+function leave(v){ try{ v && v.onLeave && v.onLeave(); }catch(e){ console.error(e); } }
+function go(t){ while (stack.length) leave(stack.pop()); tab = t; render(); window.scrollTo(0,0); }
+function push(view){ stack.push(view); render(); window.scrollTo(0,0); }
+function pop(){ leave(stack.pop()); render(); window.scrollTo(0, (stack[stack.length-1] || {}).scrollY || 0); }
+window.handleBack = function(){
+  if (stack.length){ pop(); return true; }
+  if (tab !== "home"){ go("home"); return true; }
+  return false;
+};
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.tab));
+$("#backBtn").onclick = () => window.handleBack();
+
+let tick = null;
+function render(){
+  clearInterval(tick); tick = null;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  const top = stack[stack.length - 1];
+  $("#backBtn").classList.toggle("hidden", !top);
+  $("#nav").classList.toggle("hidden", !!top);
+  if (top) return ({form: renderForm, detail: renderDetail, campbell: renderCampbell, reader: renderReader})[top.kind](top);
+  ({home: renderHome, prep: renderPrep, history: renderHistory, ops: renderOps, more: renderMore})[tab]();
+}
+
+/* ---------------- Home: timer + today's achievement ---------------- */
+function renderHome(){
+  $("#title").textContent = "OT Logbook";
+  const t = getTimer();
+  const today = entries.filter(e => dayKey(e.start) === dayKey(Date.now())).sort((a,b) => a.start - b.start);
+  const c = countRoles(today);
+  const all = countRoles(entries);
+  $("#main").innerHTML = `
+    <div class="card">
+      <h2>${t ? '<span class="pulse"></span> Operation in progress' : "⏱ Operation Theatre Timer"}</h2>
+      <div class="timer ${t ? "" : "idle"}" id="clock">${t ? clock(Date.now() - t.start) : "00:00:00"}</div>
+      <div class="small muted" style="text-align:center;margin-bottom:12px">
+        ${t ? `Started ${fmtTime(t.start)} · ${fmtDate(t.start)}` : "Tap Start when you enter the OT. Tap Stop when the case ends."}
+      </div>
+      ${t ? `
+        <input type="text" id="liveOp" placeholder="Operation name (optional now)" value="${esc(t.op || "")}" list="opList">
+        <div id="liveSim"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn ghost" id="cancelT" style="flex:0 0 auto">Discard</button>
+          <button class="btn big stop" id="stopT">■ Stop OT</button>
+        </div>` : `<button class="btn big block" id="startT">▶ Start OT</button>`}
+    </div>
+
+    <div class="card">
+      <h2>🏆 Today's achievement</h2>
+      <div class="stats">
+        <div class="stat"><b>${c.total}</b><span>Cases</span></div>
+        <div class="stat p"><b>${c.Performed}</b><span>Performed</span></div>
+        <div class="stat a"><b>${c.Assisted}</b><span>Assisted</span></div>
+        <div class="stat o"><b>${c.Observed}</b><span>Observed</span></div>
+      </div>
+      <div class="small muted" style="margin-top:10px">Time in OT today: <b style="color:var(--ink)">${fmtDur(c.min)}</b>
+        · 📖 Study <b style="color:var(--ink)">${fmtDur(prepToday("study"))}</b>
+        · ▶ Video <b style="color:var(--ink)">${fmtDur(prepToday("video"))}</b></div>
+      <div style="margin-top:6px">${today.length ? today.map(itemHTML).join("") : '<div class="empty">No cases logged today yet.</div>'}</div>
+    </div>
+
+    <div class="card">
+      <h2>📈 Overall</h2>
+      <div class="stats">
+        <div class="stat"><b>${all.total}</b><span>Total</span></div>
+        <div class="stat p"><b>${all.Performed}</b><span>Performed</span></div>
+        <div class="stat a"><b>${all.Assisted}</b><span>Assisted</span></div>
+        <div class="stat o"><b>${all.Observed}</b><span>Observed</span></div>
+      </div>
+      <div class="small muted" style="margin-top:10px">Total time invested in OT: <b style="color:var(--ink)">${fmtDur(all.min)}</b></div>
+    </div>
+
+    <button class="btn ghost block" id="manual">＋ Add a case manually</button>
+    ${datalist()}`;
+  bindItems();
+  $("#manual").onclick = () => push({kind:"form", entry:newEntry(Date.now() - 60*60000, 60)});
+  if (t){
+    tick = setInterval(() => { const el = $("#clock"); if (el) el.textContent = clock(Date.now() - t.start); }, 1000);
+    const live = $("#liveOp");
+    const upd = () => { const tt = getTimer(); if (tt){ tt.op = live.value; setTimer(tt); } $("#liveSim").innerHTML = similarBox(live.value, null, null); };
+    live.oninput = upd; upd();
+    $("#stopT").onclick = stopTimer;
+    $("#cancelT").onclick = () => { if (confirm("Discard this running timer without saving?")){ setTimer(null); render(); } };
+  } else {
+    $("#startT").onclick = () => { setTimer({start: Date.now(), op: ""}); render(); toast("OT timer started"); };
+  }
+}
+function stopTimer(){
+  const t = getTimer(); if (!t) return;
+  const mins = Math.max(1, Math.round((Date.now() - t.start) / 60000));
+  setTimer(null);
+  const e = newEntry(t.start, mins); e.op = t.op || "";
+  push({kind:"form", entry:e, fromTimer:true});
+}
+function newEntry(start, duration){
+  return {id:null, start, duration, role:"", op:"", studied:"", studyNotes:"", watched:"", videoLinks:"", videoMinutes:"", difficulties:"", learned:""};
+}
+function itemHTML(e){
+  return `<div class="item" data-id="${e.id}">
+    <span class="tag ${esc(e.role)}">${esc(e.role ? e.role[0] : "?")}</span>
+    <div class="t"><b>${esc(e.op || "(no name)")}</b>
+      <span class="small muted">${fmtTime(e.start)} · ${fmtDur(e.duration)}${e.watched === "Yes" ? " · ▶ video" : ""}${e.studied === "Yes" ? " · 📖 studied" : ""}</span></div>
+    <span class="muted">›</span></div>`;
+}
+function bindItems(){
+  document.querySelectorAll(".item[data-id]").forEach(el => el.onclick = () => push({kind:"detail", id: el.dataset.id}));
+}
+function datalist(){
+  const names = [...new Set(entries.map(e => e.op.trim()).filter(Boolean))].sort();
+  return `<datalist id="opList">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist>`;
+}
+
+/* "Total 4 (Performed 1 / Assisted 2 / Observed 1) including this" */
+function similarBox(name, excludeId, currentRole){
+  if (!name || !name.trim()) return "";
+  const prev = similarTo(name, excludeId);
+  const c = countRoles(prev);
+  if (currentRole) c[currentRole]++;
+  const total = prev.length + 1;
+  if (!prev.length) return `<div class="similar">🆕 First time logging <b>${esc(name)}</b>. Total <b class="n">1</b> including this.</div>`;
+  return `<div class="similar">
+    🔁 Similar operations: Total <b class="n">${total}</b> including this
+    — Performed <b>${c.Performed}</b> / Assisted <b>${c.Assisted}</b> / Observed <b>${c.Observed}</b>
+    <ul>${prev.slice(0, 6).map(e => `<li><b>${esc(e.op)}</b> — ${esc(e.role)} · ${fmtDate(e.start)}, ${fmtTime(e.start)}</li>`).join("")}</ul>
+    ${prev.length > 6 ? `<div class="hint">…and ${prev.length - 6} more</div>` : ""}
+  </div>`;
+}
+
+/* ---------------- Entry form ---------------- */
+function renderForm(view){
+  const e = view.entry;
+  $("#title").textContent = e.id ? "Edit case" : "Log this operation";
+  const seg = (field, opts, cls="") => `<div class="seg ${cls}" data-field="${field}">${opts.map(o => `<button type="button" data-v="${o}" class="${e[field] === o ? "on" : ""}">${o}</button>`).join("")}</div>`;
+  $("#main").innerHTML = `
+    ${view.fromTimer ? `<div class="card small" style="background:#e9f5ef;border-color:#bfe0cc">✅ Timer stopped — time invested <b>${fmtDur(e.duration)}</b>. Fill in the details below.</div>` : ""}
+    <div class="card">
+      <label class="f" style="margin-top:0">Your role</label>
+      ${seg("role", ["Performed","Assisted","Observed"], "role")}
+
+      <label class="f">Name of operation</label>
+      <input type="text" id="op" list="opList" placeholder="e.g. Tibial plateau fracture ORIF" value="${esc(e.op)}" autocomplete="off">
+      <div id="sim"></div>
+
+      <div class="row">
+        <div><label class="f">Date &amp; start time</label><input type="datetime-local" id="start" value="${toLocalInput(e.start)}"></div>
+      </div>
+      <label class="f">Total time invested (minutes)</label>
+      <input type="number" id="dur" min="1" inputmode="numeric" value="${e.duration}">
+      <div class="hint" id="durHint">${fmtDur(e.duration)}</div>
+    </div>
+
+    <div class="card">
+      <h2>📖 Preparation</h2>
+      <div id="prepFound"></div>
+      <label class="f" style="margin-top:0">Have you studied before doing this OT?</label>
+      ${seg("studied", ["Yes","No"])}
+      <div id="studyBox" class="${e.studied === "Yes" ? "" : "hidden"}">
+        <label class="f">Total study time (minutes)</label>
+        <input type="number" id="studyMinutes" min="0" inputmode="numeric" placeholder="e.g. 45" value="${esc(e.studyMinutes || "")}">
+        <label class="f">What did you study? (book / chapter / article)</label>
+        <textarea id="studyNotes" placeholder="e.g. Campbell's Operative Orthopaedics – Tibial plateau, Schatzker classification">${esc(e.studyNotes)}</textarea>
+      </div>
+
+      <label class="f">Have you watched at least 30 min of YouTube video before this OT?</label>
+      ${seg("watched", ["Yes","No"])}
+      <div id="videoBox" class="${e.watched === "Yes" ? "" : "hidden"}">
+        <label class="f">YouTube video link(s) — one per line</label>
+        <textarea id="videoLinks" placeholder="https://youtube.com/watch?v=…" style="min-height:64px">${esc(e.videoLinks)}</textarea>
+        <label class="f">Minutes watched</label>
+        <input type="number" id="videoMinutes" min="0" inputmode="numeric" placeholder="30" value="${esc(e.videoMinutes)}">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🧠 Reflection</h2>
+      <label class="f" style="margin-top:0">Problems faced / difficult steps</label>
+      <textarea id="difficulties" placeholder="e.g. Difficult to elevate the depressed lateral articular fragment">${esc(e.difficulties)}</textarea>
+      <label class="f">Technique learned to overcome the difficulty</label>
+      <textarea id="learned" placeholder="e.g. Cortical window + bone tamp, held with K-wires before plating">${esc(e.learned)}</textarea>
+    </div>
+
+    <button class="btn big block" id="save">💾 Save case</button>
+    <button class="btn ghost block" id="cancel" style="margin-top:8px">Cancel</button>
+    ${datalist()}`;
+
+  const setSeg = (f, v) => { e[f] = v; document.querySelectorAll(`.seg[data-field=${f}] button`).forEach(x => x.classList.toggle("on", x.dataset.v === v)); };
+  const updPrep = () => {
+    const startVal = $("#start").value, st = startVal ? new Date(startVal).getTime() : e.start;
+    const p = prepFor($("#op").value, st);
+    $("#prepFound").innerHTML = prepFoundBox(p);
+    if (!p.study.length && !p.video.length) return;
+    // Fill in automatically from recorded study / video sessions (only empty fields).
+    if (p.study.length){
+      setSeg("studied", "Yes"); $("#studyBox").classList.remove("hidden");
+      if (!$("#studyMinutes").dataset.touched) $("#studyMinutes").value = p.studyMin;
+      if (!$("#studyNotes").dataset.touched) $("#studyNotes").value = p.studyText;
+    }
+    if (p.video.length){
+      setSeg("watched", "Yes"); $("#videoBox").classList.remove("hidden");
+      if (!$("#videoMinutes").dataset.touched) $("#videoMinutes").value = p.videoMin;
+      if (!$("#videoLinks").dataset.touched) $("#videoLinks").value = p.videoText;
+    }
+  };
+  ["studyMinutes","studyNotes","videoMinutes","videoLinks"].forEach(id => $("#" + id).addEventListener("input", ev => ev.target.dataset.touched = 1));
+  if (e.id) ["studyMinutes","studyNotes","videoMinutes","videoLinks"].forEach(id => { if ($("#" + id).value) $("#" + id).dataset.touched = 1; });
+  const updSim = () => { $("#sim").innerHTML = similarBox($("#op").value, e.id, e.role); updPrep(); };
+  $("#start").addEventListener("change", updPrep);
+  document.querySelectorAll(".seg").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => {
+    const f = s.dataset.field;
+    e[f] = b.dataset.v;
+    s.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    if (f === "studied") $("#studyBox").classList.toggle("hidden", e.studied !== "Yes");
+    if (f === "watched") $("#videoBox").classList.toggle("hidden", e.watched !== "Yes");
+    if (f === "role") updSim();
+  }));
+  $("#op").oninput = updSim; updSim();
+  $("#dur").oninput = () => { $("#durHint").textContent = fmtDur($("#dur").value); };
+  $("#cancel").onclick = () => {
+    if (view.fromTimer && !confirm("Discard this timed case? The recorded time will be lost.")) return;
+    pop();
+  };
+  $("#save").onclick = () => {
+    const op = $("#op").value.trim();
+    if (!e.role){ toast("Choose Performed, Assisted or Observed"); return; }
+    if (!op){ toast("Enter the name of the operation"); $("#op").focus(); return; }
+    const startVal = $("#start").value;
+    const start = startVal ? new Date(startVal).getTime() : e.start;
+    const rec = Object.assign({}, e, {
+      op, start: isNaN(start) ? e.start : start,
+      duration: Math.max(0, Number($("#dur").value) || 0),
+      studyNotes: e.studied === "Yes" ? $("#studyNotes").value.trim() : "",
+      studyMinutes: e.studied === "Yes" ? $("#studyMinutes").value : "",
+      videoLinks: e.watched === "Yes" ? $("#videoLinks").value.trim() : "",
+      videoMinutes: e.watched === "Yes" ? $("#videoMinutes").value : "",
+      difficulties: $("#difficulties").value.trim(),
+      learned: $("#learned").value.trim(),
+      updated: Date.now()
+    });
+    if (e.watched === "Yes" && Number(rec.videoMinutes) && Number(rec.videoMinutes) < 30)
+      toast("Note: less than 30 min of video watched");
+    if (rec.id){ entries = entries.map(x => x.id === rec.id ? rec : x); }
+    else { rec.id = uid(); rec.created = Date.now(); entries.push(rec); }
+    saveEntries();
+    const n = similarTo(rec.op, null).length;
+    stack = []; tab = "home"; render();
+    toast(`Saved ✓ — ${n} similar case${n === 1 ? "" : "s"} in your logbook`);
+  };
+}
+
+/* ---------------- Detail ---------------- */
+function renderDetail(view){
+  const e = entries.find(x => x.id === view.id);
+  if (!e){ pop(); return; }
+  $("#title").textContent = "Case details";
+  const sims = similarTo(e.op, null).sort((a,b) => a.start - b.start);
+  const idx = sims.findIndex(x => x.id === e.id) + 1;
+  const c = countRoles(sims);
+  const links = (e.videoLinks || "").split(/\s+/).filter(Boolean);
+  $("#main").innerHTML = `
+    <div class="card detail">
+      <div class="row" style="align-items:flex-start"><div style="flex:1"><b style="font-size:18px;overflow-wrap:anywhere">${esc(e.op)}</b></div><span class="tag ${esc(e.role)}" style="flex:0 0 auto">${esc(e.role)}</span></div>
+      <div class="muted small" style="margin-top:4px">${fmtDate(e.start)} · ${fmtTime(e.start)} · ${fmtDur(e.duration)}</div>
+      <div class="similar">Case <b>#${idx}</b> of <b class="n">${sims.length}</b> similar operations — Performed <b>${c.Performed}</b> / Assisted <b>${c.Assisted}</b> / Observed <b>${c.Observed}</b></div>
+      <dl>
+        <dt>Studied before OT</dt><dd>${esc(e.studied || "—")}${e.studyMinutes ? ` (${esc(e.studyMinutes)} min)` : ""}${e.studyNotes ? "\n" + esc(e.studyNotes) : ""}</dd>
+        <dt>Watched ≥30 min YouTube</dt><dd>${esc(e.watched || "—")}${e.videoMinutes ? ` (${esc(e.videoMinutes)} min)` : ""}${links.length ? "\n" + links.map(l => `<a href="#" data-url="${esc(l)}">${esc(l)}</a>`).join("\n") : ""}</dd>
+        <dt>Problems / difficult steps</dt><dd>${esc(e.difficulties || "—")}</dd>
+        <dt>Technique learned</dt><dd>${esc(e.learned || "—")}</dd>
+      </dl>
+    </div>
+    <div class="row">
+      <button class="btn danger" id="del">Delete</button>
+      <button class="btn ghost" id="share">Share</button>
+      <button class="btn" id="edit">Edit</button>
+    </div>`;
+  document.querySelectorAll("a[data-url]").forEach(a => a.onclick = ev => {
+    ev.preventDefault(); let u = a.dataset.url; if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    if (window.AndroidBridge) AndroidBridge.openUrl(u); else window.open(u, "_blank");
+  });
+  $("#edit").onclick = () => push({kind:"form", entry: Object.assign({}, e)});
+  $("#del").onclick = () => { if (confirm("Delete this case permanently?")){ entries = entries.filter(x => x.id !== e.id); saveEntries(); pop(); toast("Deleted"); } };
+  $("#share").onclick = () => {
+    const txt = `${e.op} (${e.role})\n${fmtDate(e.start)} ${fmtTime(e.start)} · ${fmtDur(e.duration)}\nStudied: ${e.studied || "-"} ${e.studyNotes || ""}\nVideo ≥30 min: ${e.watched || "-"} ${e.videoLinks || ""}\nDifficulties: ${e.difficulties || "-"}\nLearned: ${e.learned || "-"}`;
+    if (window.AndroidBridge) AndroidBridge.shareText("OT case: " + e.op, txt);
+    else if (navigator.share) navigator.share({title: e.op, text: txt}); else { navigator.clipboard?.writeText(txt); toast("Copied"); }
+  };
+}
+
+/* ---------------- History ---------------- */
+let hQuery = "", hRole = "All";
+function renderHistory(){
+  $("#title").textContent = "History";
+  $("#main").innerHTML = `
+    <input type="search" id="q" placeholder="Search operation, difficulty, technique…" value="${esc(hQuery)}">
+    <div class="chips">${["All", ...ROLES].map(r => `<button data-r="${r}" class="${hRole === r ? "on" : ""}">${r}</button>`).join("")}</div>
+    <div id="list"></div>`;
+  const draw = () => {
+    const q = hQuery.toLowerCase();
+    const list = entries.filter(e => (hRole === "All" || e.role === hRole) &&
+      (!q || [e.op, e.difficulties, e.learned, e.studyNotes].join(" ").toLowerCase().includes(q)))
+      .sort((a,b) => b.start - a.start);
+    if (!list.length){ $("#list").innerHTML = `<div class="empty">${entries.length ? "No matching cases." : "No cases yet. Start the OT timer on the Today tab."}</div>`; return; }
+    let html = "", cur = "";
+    list.forEach(e => {
+      const k = dayKey(e.start);
+      if (k !== cur){ if (cur) html += "</div>"; cur = k; html += `<div class="day">${fmtDayHead(k)}</div><div class="card" style="padding:4px 14px">`; }
+      html += itemHTML(e);
+    });
+    $("#list").innerHTML = html + "</div>";
+    bindItems();
+  };
+  $("#q").oninput = ev => { hQuery = ev.target.value; draw(); };
+  document.querySelectorAll(".chips button").forEach(b => b.onclick = () => { hRole = b.dataset.r; renderHistory(); });
+  draw();
+}
+
+/* ---------------- Operations summary (grouped similar ops) ---------------- */
+function renderOps(){
+  $("#title").textContent = "Operations";
+  const groups = [];
+  [...entries].sort((a,b) => a.start - b.start).forEach(e => {
+    const g = groups.find(g => g.items.some(x => isSimilar(x.op, e.op)));
+    if (g) g.items.push(e); else groups.push({items:[e]});
+  });
+  groups.forEach(g => { g.c = countRoles(g.items); g.name = g.items[g.items.length - 1].op; g.last = g.items[g.items.length - 1].start; });
+  groups.sort((a,b) => b.c.total - a.c.total || b.last - a.last);
+  $("#main").innerHTML = groups.length ? `<div class="small muted" style="margin:0 2px 10px">Similar operations are grouped by shared key words (e.g. “tibial plateau fracture” and “plateau fracture”).</div>` +
+    groups.map(g => {
+      const w = r => (g.c[r] / g.c.total * 100).toFixed(1) + "%";
+      return `<div class="card" data-id="${g.items[g.items.length-1].id}" style="cursor:pointer">
+        <div class="row"><b style="flex:1;overflow-wrap:anywhere">${esc(g.name)}</b><b style="flex:0 0 auto;font-size:20px;color:var(--brand)">${g.c.total}</b></div>
+        <div class="small muted">Performed ${g.c.Performed} · Assisted ${g.c.Assisted} · Observed ${g.c.Observed} · ${fmtDur(g.c.min)} · last ${fmtDate(g.last)}</div>
+        <div class="bar"><i style="width:${w("Performed")};background:var(--perf)"></i><i style="width:${w("Assisted")};background:var(--assist)"></i><i style="width:${w("Observed")};background:var(--obs)"></i></div>
+        ${[...new Set(g.items.map(x => x.op))].length > 1 ? `<div class="hint">Includes: ${[...new Set(g.items.map(x => esc(x.op)))].join(", ")}</div>` : ""}
+      </div>`;
+    }).join("") : `<div class="empty">No operations logged yet.</div>`;
+  document.querySelectorAll(".card[data-id]").forEach(el => el.onclick = () => { hQuery = ""; push({kind:"detail", id: el.dataset.id}); });
+}
+
+/* ---------------- Backup ---------------- */
+function download(name, mime, text){
+  if (window.AndroidBridge){
+    const r = AndroidBridge.saveFile(name, mime, text);
+    toast(r.startsWith("ERROR") ? r : "Saved to " + r);
+  } else {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type:mime})); a.download = name; a.click();
+  }
+}
+function renderMore(){
+  $("#title").textContent = "Backup & export";
+  $("#main").innerHTML = `
+    <div class="card">
+      <h2>💾 Backup</h2>
+      <p class="small muted" style="margin-top:0">Your logbook is stored only on this phone. Export a backup regularly (saved to <b>Downloads/OT Logbook</b>) so you never lose it.</p>
+      <button class="btn block" id="exJson">Export backup (.json)</button>
+      <button class="btn ghost block" id="imJson" style="margin-top:8px">Import / restore backup</button>
+    </div>
+    <div class="card">
+      <h2>📊 Spreadsheet</h2>
+      <p class="small muted" style="margin-top:0">Export all cases as a CSV file that opens in Excel or Google Sheets.</p>
+      <button class="btn ghost block" id="exCsv">Export to Excel (.csv)</button>
+    </div>
+    <div class="card">
+      <h2>▶ Video preferences</h2>
+      <label class="f" style="margin-top:0">Preferred teacher (searched first on YouTube)</label>
+      <input type="text" id="ytName" value="${esc(settings.ytName)}" placeholder="Dr Vinay Kumar Singh">
+      <label class="f">Preferred YouTube channel link (optional)</label>
+      <input type="url" id="ytChannel" value="${esc(settings.ytChannel)}" placeholder="https://www.youtube.com/@channel">
+      <div class="hint">If a channel link is set, “Watch video” searches inside that channel. Otherwise YouTube is searched for the teacher's name + topic.</div>
+    </div>
+    <div class="card small muted">${entries.length} cases stored · Operation Theatre Logbook v1.1</div>`;
+  const stamp = () => dayKey(Date.now());
+  $("#exJson").onclick = () => download(`ot-logbook-backup-${stamp()}.json`, "application/json", JSON.stringify({app:"OT Logbook", version:2, exported:new Date().toISOString(), entries, prep: prepSessions, settings}, null, 2));
+  $("#exCsv").onclick = () => {
+    const cols = ["Date","Start time","Operation","Role","Minutes","Studied","Study minutes","Study notes","Watched 30min video","Video links","Video minutes","Difficulties","Technique learned"];
+    const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = [...entries].sort((a,b) => a.start - b.start).map(e => [dayKey(e.start), fmtTime(e.start), e.op, e.role, e.duration, e.studied, e.studyMinutes, e.studyNotes, e.watched, e.videoLinks, e.videoMinutes, e.difficulties, e.learned].map(q).join(","));
+    download(`ot-logbook-${stamp()}.csv`, "text/csv", "﻿" + [cols.map(q).join(","), ...rows].join("\r\n"));
+  };
+  $("#imJson").onclick = () => $("#importFile").click();
+  $("#ytName").oninput = ev => { settings.ytName = ev.target.value; saveSettings(); };
+  $("#ytChannel").oninput = ev => { settings.ytChannel = ev.target.value.trim(); saveSettings(); };
+}
+$("#importFile").onchange = ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const data = JSON.parse(r.result);
+      const list = Array.isArray(data) ? data : data.entries;
+      if (!Array.isArray(list)) throw new Error("not a logbook backup");
+      const ids = new Set(entries.map(e => e.id));
+      const add = list.filter(e => e && e.id && e.op && !ids.has(e.id));
+      entries = entries.concat(add); saveEntries();
+      let addP = [];
+      if (Array.isArray(data.prep)){
+        const pids = new Set(prepSessions.map(x => x.id));
+        addP = data.prep.filter(x => x && x.id && !pids.has(x.id));
+        prepSessions = prepSessions.concat(addP); savePrep();
+      }
+      toast(`Imported ${add.length} case${add.length === 1 ? "" : "s"}` + (addP.length ? ` and ${addP.length} study/video sessions` : "")); render();
+    }catch(e){ toast("Import failed: " + e.message); }
+    ev.target.value = "";
+  };
+  r.readAsText(f);
+};
+</script>
+<script src="prep.js"></script>
+</body>
+</html>
