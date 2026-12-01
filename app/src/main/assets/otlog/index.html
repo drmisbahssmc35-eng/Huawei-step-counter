@@ -248,7 +248,7 @@ function itemHTML(e){
   return `<div class="item" data-id="${e.id}">
     <span class="tag ${esc(e.role)}">${esc(e.role ? e.role[0] : "?")}</span>
     <div class="t"><b>${esc(e.op || "(no name)")}</b>
-      <span class="small muted">${fmtTime(e.start)} · ${fmtDur(e.duration)}${e.watched === "Yes" ? " · ▶ video" : ""}${e.studied === "Yes" ? " · 📖 studied" : ""}</span></div>
+      <span class="small muted">${fmtTime(e.start)} · ${fmtDur(e.duration)}${e.watched === "Yes" ? " · ▶ video" : ""}${e.studied === "Yes" ? " · 📖 studied" : ""}${e.docs && e.docs.length ? ` · 📎 ${e.docs.length}` : ""}</span></div>
     <span class="muted">›</span></div>`;
 }
 function bindItems(){
@@ -328,6 +328,13 @@ function renderForm(view){
       <textarea id="learned" placeholder="e.g. Cortical window + bone tamp, held with K-wires before plating">${esc(e.learned)}</textarea>
     </div>
 
+    <div class="card">
+      <h2>📎 Documents <span class="small muted">(optional)</span></h2>
+      <p class="small muted" style="margin-top:0">Photos of this OT's documents — OT note, consent, X-ray, implant sticker…</p>
+      <div id="docThumbs" class="thumbs"></div>
+      <div class="row"><button class="btn ghost" id="docCam" type="button">📷 Take photo</button><button class="btn ghost" id="docGal" type="button">🖼 From gallery</button></div>
+    </div>
+
     <button class="btn big block" id="save">💾 Save case</button>
     <button class="btn ghost block" id="cancel" style="margin-top:8px">Cancel</button>
     ${datalist()}`;
@@ -364,8 +371,10 @@ function renderForm(view){
   }));
   $("#op").oninput = updSim; updSim();
   $("#dur").oninput = () => { $("#durHint").textContent = fmtDur($("#dur").value); };
+  docsForm(view, e);
   $("#cancel").onclick = () => {
     if (view.fromTimer && !confirm("Discard this timed case? The recorded time will be lost.")) return;
+    docsCancelled(view);
     pop();
   };
   $("#save").onclick = () => {
@@ -390,6 +399,7 @@ function renderForm(view){
     if (rec.id){ entries = entries.map(x => x.id === rec.id ? rec : x); }
     else { rec.id = uid(); rec.created = Date.now(); entries.push(rec); }
     saveEntries();
+    docsSaved(view);
     const n = similarTo(rec.op, null).length;
     stack = []; tab = "home"; render();
     toast(`Saved ✓ — ${n} similar case${n === 1 ? "" : "s"} in your logbook`);
@@ -416,6 +426,7 @@ function renderDetail(view){
         <dt>Problems / difficult steps</dt><dd>${esc(e.difficulties || "—")}</dd>
         <dt>Technique learned</dt><dd>${esc(e.learned || "—")}</dd>
       </dl>
+      <div id="docView"></div>
     </div>
     <div class="row">
       <button class="btn danger" id="del">Delete</button>
@@ -426,8 +437,9 @@ function renderDetail(view){
     ev.preventDefault(); let u = a.dataset.url; if (!/^https?:\/\//i.test(u)) u = "https://" + u;
     if (window.AndroidBridge) AndroidBridge.openUrl(u); else window.open(u, "_blank");
   });
-  $("#edit").onclick = () => push({kind:"form", entry: Object.assign({}, e)});
-  $("#del").onclick = () => { if (confirm("Delete this case permanently?")){ entries = entries.filter(x => x.id !== e.id); saveEntries(); pop(); toast("Deleted"); } };
+  docsShow(e, $("#docView"));
+  $("#edit").onclick = () => push({kind:"form", entry: Object.assign({}, e, {docs: (e.docs || []).slice()})});
+  $("#del").onclick = () => { if (confirm("Delete this case permanently?")){ entries = entries.filter(x => x.id !== e.id); saveEntries(); docDel(e.docs); pop(); toast("Deleted"); } };
   $("#share").onclick = () => {
     const txt = `${e.op} (${e.role})\n${fmtDate(e.start)} ${fmtTime(e.start)} · ${fmtDur(e.duration)}\nStudied: ${e.studied || "-"} ${e.studyNotes || ""}\nVideo ≥30 min: ${e.watched || "-"} ${e.videoLinks || ""}\nDifficulties: ${e.difficulties || "-"}\nLearned: ${e.learned || "-"}`;
     if (window.AndroidBridge) AndroidBridge.shareText("OT case: " + e.op, txt);
@@ -519,11 +531,14 @@ function renderMore(){
     </div>
     <div class="card small muted">${entries.length} cases stored · Operation Theatre Logbook v1.1</div>`;
   const stamp = () => dayKey(Date.now());
-  $("#exJson").onclick = () => download(`ot-logbook-backup-${stamp()}.json`, "application/json", JSON.stringify({app:"OT Logbook", version:2, exported:new Date().toISOString(), entries, prep: prepSessions, settings}, null, 2));
+  $("#exJson").onclick = async () => {
+    const docs = await docsForBackup(entries);
+    download(`ot-logbook-backup-${stamp()}.json`, "application/json", JSON.stringify({app:"OT Logbook", version:3, exported:new Date().toISOString(), entries, prep: prepSessions, settings, docs}, null, 2));
+  };
   $("#exCsv").onclick = () => {
-    const cols = ["Date","Start time","Operation","Role","Minutes","Studied","Study minutes","Study notes","Watched 30min video","Video links","Video minutes","Difficulties","Technique learned"];
+    const cols = ["Date","Start time","Operation","Role","Minutes","Studied","Study minutes","Study notes","Watched 30min video","Video links","Video minutes","Difficulties","Technique learned","Documents"];
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [...entries].sort((a,b) => a.start - b.start).map(e => [dayKey(e.start), fmtTime(e.start), e.op, e.role, e.duration, e.studied, e.studyMinutes, e.studyNotes, e.watched, e.videoLinks, e.videoMinutes, e.difficulties, e.learned].map(q).join(","));
+    const rows = [...entries].sort((a,b) => a.start - b.start).map(e => [dayKey(e.start), fmtTime(e.start), e.op, e.role, e.duration, e.studied, e.studyMinutes, e.studyNotes, e.watched, e.videoLinks, e.videoMinutes, e.difficulties, e.learned, (e.docs || []).length].map(q).join(","));
     download(`ot-logbook-${stamp()}.csv`, "text/csv", "﻿" + [cols.map(q).join(","), ...rows].join("\r\n"));
   };
   $("#imJson").onclick = () => $("#importFile").click();
@@ -533,9 +548,10 @@ function renderMore(){
 $("#importFile").onchange = ev => {
   const f = ev.target.files[0]; if (!f) return;
   const r = new FileReader();
-  r.onload = () => {
+  r.onload = async () => {
     try{
       const data = JSON.parse(r.result);
+      const nDocs = await docsRestore(data.docs);
       const list = Array.isArray(data) ? data : data.entries;
       if (!Array.isArray(list)) throw new Error("not a logbook backup");
       const ids = new Set(entries.map(e => e.id));
@@ -547,7 +563,7 @@ $("#importFile").onchange = ev => {
         addP = data.prep.filter(x => x && x.id && !pids.has(x.id));
         prepSessions = prepSessions.concat(addP); savePrep();
       }
-      toast(`Imported ${add.length} case${add.length === 1 ? "" : "s"}` + (addP.length ? ` and ${addP.length} study/video sessions` : "")); render();
+      toast(`Imported ${add.length} case${add.length === 1 ? "" : "s"}` + (addP.length ? ` and ${addP.length} study/video sessions` : "") + (nDocs ? `, ${nDocs} documents` : "")); render();
     }catch(e){ toast("Import failed: " + e.message); }
     ev.target.value = "";
   };
@@ -555,5 +571,6 @@ $("#importFile").onchange = ev => {
 };
 </script>
 <script src="prep.js"></script>
+<script src="docs.js"></script>
 </body>
 </html>

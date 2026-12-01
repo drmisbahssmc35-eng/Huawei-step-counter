@@ -91,6 +91,36 @@ fun OtLogbookScreen(onBack: () -> Unit) {
         uris.forEach { u -> runCatching { arr.put(bridge.describe(u)) } }
         web.evaluateJavascript("window.onPdfPicked && window.onPdfPicked($arr)", null)
     }
+    // Documents of a case: camera photo or gallery images, shrunk and handed to the page as data URLs.
+    val sendImages: (List<Uri>) -> Unit = { uris ->
+        Thread {
+            val arr = JSONArray()
+            uris.forEach { u -> bridge.imageDataUrl(u)?.let { arr.put(it) } }
+            main.post { web.evaluateJavascript("window.onDocImages && window.onDocImages($arr)", null) }
+        }.start()
+    }
+    val camUri = remember { arrayOfNulls<Uri>(1) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri[0]
+        if (ok && u != null) sendImages(listOf(u))
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> if (uris.isNotEmpty()) sendImages(uris) }
+    remember(web) {
+        bridge.onPickImages = { useCamera ->
+            main.post {
+                runCatching {
+                    if (useCamera) {
+                        val dir = File(ctx.cacheDir, "otcam").apply { mkdirs() }
+                        val f = File(dir, "ot_${System.currentTimeMillis()}.jpg")
+                        val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".readingfiles", f)
+                        camUri[0] = u
+                        camera.launch(u)
+                    } else gallery.launch("image/*")
+                }.onFailure { Toast.makeText(ctx, "Couldn't open the ${if (useCamera) "camera" else "gallery"}: ${it.message}", Toast.LENGTH_LONG).show() }
+            }
+        }
+        0
+    }
     remember(web) {
         web.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
@@ -119,6 +149,40 @@ fun OtLogbookScreen(onBack: () -> Unit) {
 /** window.AndroidBridge for the logbook: the same methods as the standalone app. */
 private class OtBridge(private val ctx: Context) {
     var pickPdfs: () -> Unit = {}
+    var onPickImages: (Boolean) -> Unit = {}
+
+    /** A picked / photographed image as a JPEG data URL, at most 1600 px on its long side, upright. */
+    fun imageDataUrl(uri: Uri): String? = runCatching {
+        val cr = ctx.contentResolver
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+        var bmp = cr.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return@runCatching null
+        val rot = runCatching {
+            cr.openInputStream(uri)?.use { android.media.ExifInterface(it) }?.let {
+                when (it.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        }.getOrDefault(0f)
+        val long = maxOf(bmp.width, bmp.height)
+        if (long > 1600 || rot != 0f) {
+            val k = if (long > 1600) 1600f / long else 1f
+            val m = android.graphics.Matrix().apply { postScale(k, k); postRotate(rot) }
+            bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        }
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+        "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }.getOrNull()
+
+    @JavascriptInterface fun pickImages(camera: Boolean) = onPickImages(camera)
     private val main = Handler(Looper.getMainLooper())
     private val books = HashMap<String, FileChannel>()
     private val fds = HashMap<String, ParcelFileDescriptor>()
