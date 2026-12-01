@@ -566,7 +566,7 @@ fun TimelineScreen(projects: List<Node>, tree: Tree, now: Long, onBack: () -> Un
                                 val sub = when {
                                     done -> "✓ Completed"
                                     overdue -> "Overdue " + shortUnits(now - p.endMs)
-                                    now < p.startMs -> "Starts in " + shortUnits(p.startMs - now)
+                                    now < p.startMs -> "Starts " + formatDateTime(p.startMs)
                                     else -> percentText(progress) + " • " + shortUnits(p.endMs - now) + " left"
                                 }
                                 val subColorRow = when {
@@ -685,7 +685,8 @@ private fun TimelineDetails(
         when {
             completedAt != null -> Text("✓ Completed " + formatDateTime(completedAt), color = goodText(), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             overdue -> TimeRow("Overdue by", now - node.endMs, badText())
-            else -> TimeRow("Time left", node.endMs - maxOf(now, node.startMs), leftColor())
+            now < node.startMs -> Text("🗓 Scheduled · starts " + formatDateTime(node.startMs), color = warnText(), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            else -> TimeRow("Time left", node.endMs - now, leftColor())
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

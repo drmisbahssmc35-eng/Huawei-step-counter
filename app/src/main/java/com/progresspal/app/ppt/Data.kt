@@ -73,7 +73,7 @@ private class Db(context: Context) : SQLiteOpenHelper(context, "ppt_tracker.db",
     }
 
     /** Adds [list] (ids from elsewhere) keeping their tree: each gets a new id, parents follow. */
-    fun insertTree(list: List<Node>): Int {
+    fun insertTree(list: List<Node>, keepOuterParents: Boolean = false): Int {
         val db = writableDatabase
         val newId = HashMap<Long, Long>()
         val ids = list.map { it.id }.toSet()
@@ -86,7 +86,7 @@ private class Db(context: Context) : SQLiteOpenHelper(context, "ppt_tracker.db",
                 if (ready.isEmpty()) break
                 ready.forEach { n ->
                     val v = ContentValues().apply {
-                        val p = n.parentId?.let { newId[it] }
+                        val p = n.parentId?.let { newId[it] ?: if (keepOuterParents && it !in ids) it else null }
                         if (p == null) putNull("parent_id") else put("parent_id", p)
                         put("title", n.title); put("start_ms", n.startMs); put("end_ms", n.endMs); put("done", if (n.done) 1 else 0)
                         if (n.doneAt == null) putNull("done_at") else put("done_at", n.doneAt)
@@ -111,6 +111,10 @@ private class Db(context: Context) : SQLiteOpenHelper(context, "ppt_tracker.db",
             if (color == null) putNull("color") else put("color", color)
         }
         writableDatabase.insert("nodes", null, v)
+    }
+
+    fun setParent(id: Long, parentId: Long?) {
+        writableDatabase.update("nodes", ContentValues().apply { if (parentId == null) putNull("parent_id") else put("parent_id", parentId) }, "id = ?", arrayOf(id.toString()))
     }
 
     fun setDoneAt(id: Long, at: Long) {
@@ -237,6 +241,25 @@ class TrackerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDone(id: Long, done: Boolean) {
         db.setDone(id, done)
+        refresh()
+    }
+
+    /** Moves an item (with everything inside it) under [parentId]; null = top level, as a project. */
+    fun move(id: Long, parentId: Long?) {
+        db.setParent(id, parentId)
+        refresh()
+    }
+
+    /** Copies an item with everything inside it under [parentId] (null = top level). */
+    fun copy(id: Long, parentId: Long?) {
+        val tree = Tree(_nodes.value)
+        val root = tree.byId[id] ?: return
+        val list = ArrayList<Node>()
+        fun collect(n: Node) { list += n; tree.kids(n.id).forEach { collect(it) } }
+        collect(root)
+        val sameParent = root.parentId == parentId
+        list[0] = root.copy(parentId = parentId, title = if (sameParent) root.title + " (copy)" else root.title)
+        db.insertTree(list, keepOuterParents = true)
         refresh()
     }
 

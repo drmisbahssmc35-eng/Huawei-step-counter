@@ -213,7 +213,11 @@ fun ProgressBlock(
                 } else Modifier,
             )
             overdue -> TimeRow("⚠ Overdue by", now - node.endMs, badText(), big)
-            notStarted -> TimeRow("⏳ Starts in", node.startMs - now, warnText(), big)
+            // Before its scheduled start nothing counts down: the full time waits for the start.
+            notStarted -> {
+                Text("🗓 Scheduled · starts ${formatDateTime(node.startMs)}", fontSize = 12.sp, color = warnText(), fontWeight = FontWeight.SemiBold)
+                TimeRow("⏸ Time (starts at the scheduled time)", total, leftColor(), big)
+            }
             else -> TimeRow("⏱ Time left", remaining, leftColor(), big)
         }
         Spacer(Modifier.height(4.dp))
@@ -226,7 +230,7 @@ fun ProgressBlock(
 }
 
 @Composable
-private fun ItemMenu(showAnalytics: Boolean, onAnalytics: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ItemMenu(showAnalytics: Boolean, onAnalytics: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onCopy: () -> Unit = {}, onMove: () -> Unit = {}) {
     var menu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }) {
@@ -237,6 +241,8 @@ private fun ItemMenu(showAnalytics: Boolean, onAnalytics: () -> Unit, onEdit: ()
                 DropdownMenuItem(text = { Text("📊  Analytics") }, onClick = { menu = false; onAnalytics() })
             }
             DropdownMenuItem(text = { Text("✏️  Edit") }, onClick = { menu = false; onEdit() })
+            DropdownMenuItem(text = { Text("📋  Copy to…") }, onClick = { menu = false; onCopy() })
+            DropdownMenuItem(text = { Text("➡️  Move to…") }, onClick = { menu = false; onMove() })
             DropdownMenuItem(text = { Text("🗑️  Delete") }, onClick = { menu = false; onDelete() })
         }
     }
@@ -253,6 +259,8 @@ fun NodeCard(
     onDelete: () -> Unit,
     onAnalytics: () -> Unit,
     onSetDoneAt: (Long) -> Unit = {},
+    onCopy: () -> Unit = {},
+    onMove: () -> Unit = {},
 ) {
     val progress = tree.progress(node)
     val childCount = tree.kids(node.id).size
@@ -301,7 +309,7 @@ fun NodeCard(
                     }
                 }
             }
-            ItemMenu(!isLeaf, onAnalytics, onEdit, onDelete)
+            ItemMenu(!isLeaf, onAnalytics, onEdit, onDelete, onCopy, onMove)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Open", tint = accent)
         }
         if (isLeaf && depth == 0) {
@@ -331,6 +339,8 @@ fun CompletedCard(
     onDelete: () -> Unit,
     onAnalytics: () -> Unit,
     dateKnown: Boolean = true,
+    onCopy: () -> Unit = {},
+    onMove: () -> Unit = {},
 ) {
     val accent = Color(colorOf(node))
     val diff = completedAt - node.endMs
@@ -359,7 +369,7 @@ fun CompletedCard(
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
-            ItemMenu(true, onAnalytics, onEdit, onDelete)
+            ItemMenu(true, onAnalytics, onEdit, onDelete, onCopy, onMove)
         }
         Spacer(Modifier.height(10.dp))
         GradientBar(1f, TimeDone, 12.dp)

@@ -3,6 +3,8 @@ package com.progresspal.app.ppt
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -144,6 +146,7 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Node?>(null) }
     var pendingDelete by remember { mutableStateOf<Node?>(null) }
+    var transfer by remember { mutableStateOf<Pair<Node, Boolean>?>(null) } // item, true = move
     var analyticsId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showTimeline by rememberSaveable { mutableStateOf(false) }
 
@@ -222,6 +225,8 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
                             IconButton(onClick = { editing = current }) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit")
                             }
+                            IconButton(onClick = { transfer = current to false }) { Text("📋", fontSize = 18.sp) }
+                            IconButton(onClick = { transfer = current to true }) { Text("➡️", fontSize = 18.sp) }
                             IconButton(onClick = { pendingDelete = current }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete")
                             }
@@ -310,7 +315,9 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
                             onEdit = { editing = child },
                             onDelete = { pendingDelete = child },
                             onAnalytics = { analyticsId = child.id },
-                            onSetDoneAt = { vm.setDoneAt(child.id, it) }
+                            onSetDoneAt = { vm.setDoneAt(child.id, it) },
+                            onCopy = { transfer = child to false },
+                            onMove = { transfer = child to true }
                         )
                     }
                 }
@@ -331,6 +338,8 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
                             onDelete = { pendingDelete = child },
                             onAnalytics = { analyticsId = child.id },
                             dateKnown = tree.dateKnown(child),
+                            onCopy = { transfer = child to false },
+                            onMove = { transfer = child to true },
                         ) else NodeCard(
                             node = child,
                             tree = tree,
@@ -340,7 +349,9 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
                             onEdit = { editing = child },
                             onDelete = { pendingDelete = child },
                             onAnalytics = { analyticsId = child.id },
-                            onSetDoneAt = { vm.setDoneAt(child.id, it) }
+                            onSetDoneAt = { vm.setDoneAt(child.id, it) },
+                            onCopy = { transfer = child to false },
+                            onMove = { transfer = child to true }
                         )
                     }
                 }
@@ -370,6 +381,14 @@ fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = 
                 editing = null
             }
         )
+    }
+
+    transfer?.let { (item, move) ->
+        TransferDialog(item, move, tree, onDismiss = { transfer = null }) { dest ->
+            transfer = null
+            if (move) vm.move(item.id, dest) else vm.copy(item.id, dest)
+            android.widget.Toast.makeText(ctx, (if (move) "Moved to " else "Copied to ") + (dest?.let { tree.byId[it]?.title } ?: "Projects"), android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     pendingDelete?.let { target ->
@@ -515,4 +534,48 @@ private fun DetailHeader(
             ) { Text("📊  View analytics (staircase)", fontWeight = FontWeight.Bold) }
         }
     }
+}
+
+
+/** Pick where to copy or move [item]: the top level (as a project) or any item it can go inside. */
+@Composable
+private fun TransferDialog(item: Node, move: Boolean, tree: Tree, onDismiss: () -> Unit, onPick: (Long?) -> Unit) {
+    // Levels below the item (0 for a leaf) — the destination must leave room for them.
+    fun height(n: Node): Int = tree.kids(n.id).maxOfOrNull { height(it) + 1 } ?: 0
+    val h = height(item)
+    val inside = HashSet<Long>().also { set -> fun mark(n: Node) { set.add(n.id); tree.kids(n.id).forEach { mark(it) } }; mark(item) }
+    val rows = ArrayList<Pair<Node, Int>>()
+    fun walk(parent: Long?, depth: Int) { tree.kids(parent).forEach { n -> rows += n to depth; walk(n.id, depth + 1) } }
+    walk(null, 0)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text((if (move) "Move" else "Copy") + " \"${item.title}\" to…") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                item {
+                    val ok = h <= MAX_DEPTH && !(move && item.parentId == null)
+                    Text(
+                        "🏠 Projects (top level)" + if (move && item.parentId == null) "  · here now" else "",
+                        Modifier.fillMaxWidth().clickable(enabled = ok) { onPick(null) }.padding(vertical = 10.dp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(rows.size) { i ->
+                    val (n, d) = rows[i]
+                    val current = move && item.parentId == n.id
+                    val ok = n.id !in inside && d + 1 + h <= MAX_DEPTH && !current
+                    Text(
+                        "    ".repeat(d) + (if (d == 0) "📁 " else "└ ") + n.title +
+                            when { current -> "  · here now"; n.id in inside -> "  · (itself)"; !ok -> "  · too deep"; else -> "" },
+                        Modifier.fillMaxWidth().clickable(enabled = ok) { onPick(n.id) }.padding(vertical = 8.dp),
+                        color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
