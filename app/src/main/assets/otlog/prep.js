@@ -275,7 +275,7 @@ async function indexBook(book, progress){
   book.pages = doc.numPages;
   const outline = await doc.getOutline() || [];
   const flat = [];
-  (function walk(items, l){ items.forEach(it => { flat.push({it, l}); if (it.items && it.items.length && l < 2) walk(it.items, l + 1); }); })(outline, 0);
+  (function walk(items, l){ items.forEach(it => { flat.push({it, l}); if (it.items && it.items.length && l < 8) walk(it.items, l + 1); }); })(outline, 0);
   const out = [];
   for (let i = 0; i < flat.length; i++){
     const {it, l} = flat[i];
@@ -289,8 +289,10 @@ async function indexBook(book, progress){
     }catch(e){ /* skip broken bookmark */ }
     if (progress && i % 20 === 0) progress(i / flat.length);
   }
-  book.outline = out; book.indexed = true;
+  book.outline = out; book.indexed = true; book.ov = 2;
+  outlineWords.clear();
   saveBooks();
+  ensureTextIndex();
 }
 
 window.onPdfPicked = function(list){
@@ -307,16 +309,185 @@ function linkBook(){
   i.click();
 }
 
-/* Search chapter titles. "tibial plateau fracture" finds "Fractures of the Tibial Plateau". */
+/* ---------------- Smart search (typo-tolerant) ----------------
+   "tibial plateaue" finds "Tibial Plateau Fractures"; plurals, missing / extra letters and one or
+   two typos are forgiven. Titles of every bookmark level are searched, then the pages' text. */
+const fz = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const stemW = w => w.length > 4 ? w.replace(/(ies|es|s|e)$/, "") : w;
+function lev(a, b, max){
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++){
+    const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++){
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function qWords(q){
+  const all = fz(q).split(" ").filter(Boolean);
+  const ws = all.filter(w => w.length >= 3 && !STOP.has(w));
+  return [...new Set((ws.length ? ws : all.filter(w => w.length >= 2)).map(stemW))];
+}
+/* How well query word [q] matches one of [words] (stemmed): 1 exact … 0.6 typo, 0 none. */
+function wordHit(q, words){
+  let best = 0;
+  for (const w of words){
+    if (w === q) return 1;
+    if (q.length >= 3 && w.startsWith(q)) best = Math.max(best, 0.9);
+    else if (q.length >= 5 && w.length >= q.length - 1 && q.startsWith(w)) best = Math.max(best, 0.8);
+    else if (q.length >= 4 && w[0] === q[0]){
+      const max = q.length >= 8 ? 2 : 1;
+      if (lev(q, w, max) <= max) best = Math.max(best, 0.65);
+    }
+  }
+  return best;
+}
+const outlineWords = new Map();   // outline entry → its stemmed words (not saved)
+function titleWords(o){
+  let w = outlineWords.get(o);
+  if (!w){ w = fz(o.t).split(" ").filter(Boolean).map(stemW); outlineWords.set(o, w); }
+  return w;
+}
+/* The chapter / section path above outline entry i: "Fractures of the lower extremity › Tibia". */
+function crumbs(b, i){
+  const out = []; let lvl = b.outline[i].l;
+  for (let j = i - 1; j >= 0 && lvl > 0; j--) if (b.outline[j].l < lvl){ out.unshift(b.outline[j].t); lvl = b.outline[j].l; }
+  return out;
+}
+/* Search bookmark titles at every level. All words must match (one may miss in 3+ word searches). */
 function searchOutline(q){
-  const words = keywords(q).length ? keywords(q) : String(q || "").toLowerCase().split(/\s+/).filter(w => w.length > 2);
+  const words = qWords(q);
+  if (!words.length) return [];
+  const phrase = fz(q);
   const res = [];
   books.forEach(b => (b.outline || []).forEach((o, i) => {
-    const t = o.t.toLowerCase();
-    const hit = words.filter(w => t.includes(w) || (w.length > 5 && t.includes(w.slice(0, -2)))).length;
-    if (hit) res.push({b, i, o, score: hit * 10 - o.l * 2 + (hit === words.length ? 20 : 0)});
+    const tw = titleWords(o);
+    let sum = 0, hits = 0;
+    words.forEach(w => { const h = wordHit(w, tw); if (h){ hits++; sum += h; } });
+    if (!hits || hits < words.length - (words.length >= 3 ? 1 : 0)) return;
+    const exact = fz(o.t).includes(phrase);
+    // More specific (deeper, shorter) titles that match everything rank first.
+    const score = sum * 10 + (hits === words.length ? 25 : 0) + (exact ? 30 : 0) + Math.min(o.l, 4) * 2 - Math.min(tw.length, 20) * 0.3;
+    res.push({b, i, o, score});
   }));
-  return res.sort((x, y) => y.score - x.score || x.o.p - y.o.p).slice(0, 60);
+  return res.sort((x, y) => y.score - x.score || x.o.p - y.o.p).slice(0, 80);
+}
+/* Highlight words that match the query, typos included. */
+function hlFuzzy(text, q){
+  const words = qWords(q);
+  return esc(text).replace(/[A-Za-z0-9]+/g, t => t.length >= 3 && words.some(w => wordHit(w, [stemW(fz(t))])) ? `<mark>${t}</mark>` : t);
+}
+
+/* ---------------- Page text index (IndexedDB), built once in the background ---------------- */
+let tdbP = null;
+function tdb(){
+  return tdbP || (tdbP = new Promise((res, rej) => {
+    const rq = indexedDB.open("otlog_text", 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore("pages");
+    rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+  }));
+}
+async function tPut(rows){
+  const db = await tdb();
+  await new Promise((res, rej) => { const tx = db.transaction("pages", "readwrite"); rows.forEach(r => tx.objectStore("pages").put(r.t, r.k)); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+}
+let textIndexing = false;
+async function ensureTextIndex(){
+  if (textIndexing) return;
+  textIndexing = true;
+  try{
+    for (const b of books){
+      if (!b.indexed || b.failed || b.temp || b.textDone) continue;
+      let doc; try{ doc = await openDoc(b); }catch(e){ continue; }
+      for (let p = (b.textUpto || 0) + 1; p <= doc.numPages; ){
+        const rows = [];
+        for (const end = Math.min(doc.numPages, p + 19); p <= end; p++){
+          const page = await doc.getPage(p);
+          const tc = await page.getTextContent();
+          rows.push({k: b.id + "|" + p, t: tc.items.map(i => i.str).join(" ").replace(/\s+/g, " ")});
+          page.cleanup();
+        }
+        await tPut(rows);
+        b.textUpto = p - 1; saveBooks();
+        const el = $("#tidx"); if (el) el.textContent = `Making the whole book searchable: ${b.name} · page ${b.textUpto} of ${doc.numPages}`;
+      }
+      b.textDone = true; saveBooks();
+    }
+  } finally {
+    textIndexing = false;
+    const el = $("#tidx"); if (el) el.textContent = books.every(b => b.textDone || b.temp || b.failed) ? "" : el.textContent;
+  }
+}
+/* All indexed pages as [key, text, simplified text], kept in memory until more pages are indexed. */
+let pageCache = null;
+async function pageRows(){
+  const n = books.reduce((a, b) => a + (b.textUpto || 0), 0) + ":" + books.length;
+  if (pageCache && pageCache.n === n) return pageCache.rows;
+  const db = await tdb();
+  const rows = [];
+  await new Promise(res => {
+    const cur = db.transaction("pages").objectStore("pages").openCursor();
+    cur.onsuccess = () => { const c = cur.result; if (!c) return res(); rows.push([c.key, c.value, fz(c.value)]); c.continue(); };
+    cur.onerror = () => res();
+  });
+  const ids = new Set(books.map(b => b.id));   // skip pages of unlinked books
+  pageCache = {n, rows: rows.filter(r => ids.has(String(r[0]).split("|")[0]))};
+  return pageCache.rows;
+}
+/* Pages whose text mentions the search words (typos corrected against the book's own words). */
+let pageSearchRun = 0;
+async function pageSearch(q, box){
+  const run = ++pageSearchRun, words = qWords(q);
+  if (!words.length || !books.some(b => (b.textUpto || 0) > 0)) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="small muted" style="padding:8px 0">Searching inside the pages…</div>`;
+  const vocab = new Map();   // words already tried for "did you mean"
+  const lower = await pageRows();
+  if (run !== pageSearchRun) return;
+  // Correct each word to a spelling that occurs in the book.
+  const fixed = words.map(w => {
+    if (lower.some(x => x[2].includes(w))) return w;
+    let best = null, bestD = 9;
+    const max = w.length >= 8 ? 2 : 1;
+    for (const x of lower){
+      for (const t of x[2].split(" ")){
+        if (t.length < 4 || t[0] !== w[0] || vocab.has(t)) continue;
+        vocab.set(t, 1);
+        const d = lev(w, stemW(t), max);
+        if (d <= max && d < bestD){ best = stemW(t); bestD = d; }
+      }
+      if (bestD === 1 && best) break;
+    }
+    return best || w;
+  });
+  const hits = [];
+  for (const [k, t, f] of lower){
+    const n = fixed.filter(w => f.includes(w)).length;
+    if (n < fixed.length) continue;
+    const phrase = f.includes(fixed.join(" ")) ? 1 : 0;
+    const count = fixed.reduce((a, w) => a + (f.split(w).length - 1), 0);
+    hits.push({k, t, f, score: phrase * 100 + Math.min(count, 40)});
+  }
+  hits.sort((a, b) => b.score - a.score);
+  if (run !== pageSearchRun) return;
+  const corrected = fixed.join(" ") !== words.join(" ");
+  box.innerHTML = `<div class="small muted" style="padding:10px 0 4px">${hits.length ? `Pages that mention it (${hits.length})` : "No page mentions all these words."}${corrected ? ` · showing results for <b>${esc(fixed.join(" "))}</b>` : ""}</div>`;
+  hits.slice(0, 40).forEach(h => {
+    const [bid, ps] = h.k.split("|"), p = Number(ps), b = books.find(x => x.id === bid);
+    if (!b) return;
+    const at = h.f.indexOf(fixed[0]);
+    const snip = h.t.slice(Math.max(0, at - 70), at + 110);
+    // Which chapter / section this page is in.
+    let sec = null; (b.outline || []).forEach((o, i) => { if (o.p <= p && (!sec || o.p >= sec.o.p)) sec = {o, i}; });
+    const d = document.createElement("div"); d.className = "res";
+    d.innerHTML = `<b>${sec ? esc(sec.o.t) + " · " : ""}page ${p}</b><span class="small">…${hlFuzzy(snip, fixed.join(" "))}…</span><span class="small muted">${esc(b.name)}</span>`;
+    d.onclick = () => push({kind: "reader", bookId: b.id, page: p, end: Math.min(b.pages || p + 30, p + 30), title: `${q} (p. ${p})`, topic: q});
+    box.appendChild(d);
+  });
 }
 function chapterEnd(b, i){
   const o = b.outline[i];
@@ -324,6 +495,7 @@ function chapterEnd(b, i){
   return b.pages || o.p + 40;
 }
 function hl(text, q){
+  if (qWords(q).length) return hlFuzzy(text, q);
   let h = esc(text);
   keywords(q).forEach(w => { h = h.replace(new RegExp("(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig"), "<mark>$1</mark>"); });
   return h;
@@ -332,7 +504,7 @@ function hl(text, q){
 /* ---------------- Campbell's search screen ---------------- */
 function renderCampbell(view){
   $("#title").textContent = "Campbell's — find chapter";
-  const need = books.filter(b => !b.indexed && !b.failed);
+  const need = books.filter(b => (!b.indexed || (b.ov || 1) < 2) && !b.failed);
   const q = view.q || "";
   const results = q.trim() ? searchOutline(q) : [];
   const chapters = !q.trim() ? books.flatMap(b => (b.outline || []).map((o, i) => ({b, i, o})).filter(x => x.o.l === 0)) : [];
@@ -348,13 +520,15 @@ function renderCampbell(view){
     <div id="idx"></div>
     ${books.length ? `<div class="card" style="margin-top:12px;padding:4px 14px" id="results">
       ${q.trim() ? (results.length ? results.map(r => `<div class="res" data-b="${r.b.id}" data-i="${r.i}">
-          <b class="lvl${r.o.l}">${hl(r.o.t, q)}</b>
-          <span class="small muted lvl${r.o.l}">${esc(r.b.name)} · page ${r.o.p}</span></div>`).join("")
-        : `<div class="empty">${need.length ? "Reading chapter list…" : "No chapter title matches. Try fewer words, or search the full text below."}</div>`)
+          <b>${hl(r.o.t, q)}</b>
+          <span class="small muted">${crumbs(r.b, r.i).map(esc).join(" › ") || "Chapter"} · page ${r.o.p}</span></div>`).join("")
+        : `<div class="empty">${need.length ? "Reading chapter list…" : "No chapter or section title matches — see the pages below."}</div>`)
       : (chapters.length ? `<div class="small muted" style="padding:10px 0 4px">All chapters</div>` + chapters.map(r => `<div class="res" data-b="${r.b.id}" data-i="${r.i}"><b>${esc(r.o.t)}</b><span class="small muted">${esc(r.b.name)} · page ${r.o.p}</span></div>`).join("")
         : `<div class="empty">Type a topic above.</div>`)}
     </div>
     ${q.trim() ? `<button class="btn ghost block" id="full">🔎 Search the full text of the book for “${esc(q)}”</button>` : ""}
+    ${q.trim() ? `<div class="card" style="margin-top:12px;padding:4px 14px" id="pageres"></div>` : ""}
+    <div class="small muted" id="tidx" style="margin-top:6px"></div>
     <div id="fullres"></div>
     <div class="card" style="margin-top:12px">
       <h2>📚 Linked books</h2>
@@ -389,6 +563,8 @@ function renderCampbell(view){
     push({kind: "reader", bookId: b.id, page: p, end: Math.min(b.pages || p + 40, p + 40), title: b.name + " — p. " + p, topic: (view.q || prepTopic || b.name).trim()});
   });
   if ($("#full")) $("#full").onclick = () => fullTextSearch(view.q);
+  if ($("#pageres")) pageSearch(q, $("#pageres"));
+  if (!need.length) ensureTextIndex();
 
   // Read chapter lists of newly linked books (one at a time).
   if (need.length && !view.indexing){
