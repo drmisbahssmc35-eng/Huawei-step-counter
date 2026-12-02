@@ -115,7 +115,7 @@ object Analysis {
             val m = e.message.orEmpty()
             val msg = when {
                 e is com.anthropic.errors.UnauthorizedException -> "Claude API key ঠিক নেই — 🔑 চেপে সঠিক key দিন"
-                e is com.anthropic.errors.PermissionDeniedException -> "এই Claude API key দিয়ে Sonnet ব্যবহারের অনুমতি নেই"
+                e is com.anthropic.errors.PermissionDeniedException -> "এই Claude API key দিয়ে Opus 5.5 ব্যবহারের অনুমতি নেই"
                 e is com.anthropic.errors.RateLimitException -> "Claude এখন ব্যস্ত — একটু পরে আবার চেষ্টা হবে"
                 e is com.anthropic.errors.BadRequestException && m.contains("credit", true) -> "Anthropic অ্যাকাউন্টে ব্যালান্স নেই — console.anthropic.com-এ ক্রেডিট যোগ করুন"
                 e is com.anthropic.errors.AnthropicIoException -> "ইন্টারনেট সংযোগ নেই"

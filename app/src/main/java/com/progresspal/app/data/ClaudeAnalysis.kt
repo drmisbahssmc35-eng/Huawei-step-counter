@@ -13,11 +13,11 @@ import com.anthropic.models.messages.StopReason
 import java.time.Duration
 
 /**
- * Writes the বিশ্লেষণ with Claude (Sonnet) directly from the phone. The user's Anthropic API key is typed
+ * Writes the বিশ্লেষণ with Claude (Opus 5.5) directly from the phone. The user's Anthropic API key is typed
  * into the app once and kept only on this phone, encrypted (never in the APK, the repo or the cloud).
  */
 object ClaudeAnalysis {
-    const val MODEL = "claude-sonnet-5-5"
+    const val MODEL = "claude-opus-5-5"
 
     private const val SYSTEM_PROMPT =
         "তুমি একজন আন্তরিক, বন্ধুসুলভ বাংলা কোচ। ব্যবহারকারী একজন ব্যস্ত ডাক্তার (অর্থোপেডিক সার্জারির ছাত্র), মুসলিম — নামাজ, পড়াশোনা, OT, প্রজেক্ট ও টাকার হিসাব এই অ্যাপে রাখেন। " +

@@ -90,7 +90,7 @@ fun BnAnalysisScreen(onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "console.anthropic.com → API Keys থেকে একটি key তৈরি করে এখানে পেস্ট করুন। key শুধু এই ফোনে এনক্রিপ্ট করে রাখা হয়। " +
-                            "বিশ্লেষণ লিখবে Claude Sonnet।" + if (hasKey) "\n\n✅ এখন একটি key দেওয়া আছে।" else "",
+                            "বিশ্লেষণ লিখবে Claude Opus 5.5।" + if (hasKey) "\n\n✅ এখন একটি key দেওয়া আছে।" else "",
                         fontSize = 13.sp,
                     )
                     OutlinedTextField(k, { k = it }, singleLine = true, placeholder = { Text("sk-ant-…") },
