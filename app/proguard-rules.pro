@@ -36,3 +36,14 @@
 -dontwarn javax.annotation.**
 -dontwarn javax.annotation.concurrent.**
 -dontwarn com.google.crypto.tink.**
+
+# Anthropic Java SDK (Claude analysis): Jackson + Kotlin reflection
+-keep class com.anthropic.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keepattributes Signature, *Annotation*, InnerClasses, EnclosingMethod
+-dontwarn com.anthropic.**
+-dontwarn com.fasterxml.jackson.**
+-dontwarn java.beans.**
+-dontwarn org.slf4j.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn kotlin.reflect.**

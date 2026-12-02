@@ -22,7 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.progresspal.app.data.ClaudeAnalysis
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -73,6 +79,38 @@ fun BnAnalysisScreen(onBack: () -> Unit) {
     val busy by Analysis.busy.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var keyDialog by remember { mutableStateOf(false) }
+    var hasKey by remember { mutableStateOf(ClaudeAnalysis.hasKey) }
+    if (keyDialog) {
+        var k by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { keyDialog = false },
+            title = { Text("🔑 Claude API key") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "console.anthropic.com → API Keys থেকে একটি key তৈরি করে এখানে পেস্ট করুন। key শুধু এই ফোনে এনক্রিপ্ট করে রাখা হয়। " +
+                            "বিশ্লেষণ লিখবে Claude Sonnet।" + if (hasKey) "\n\n✅ এখন একটি key দেওয়া আছে।" else "",
+                        fontSize = 13.sp,
+                    )
+                    OutlinedTextField(k, { k = it }, singleLine = true, placeholder = { Text("sk-ant-…") },
+                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = k.isNotBlank(), onClick = {
+                    ClaudeAnalysis.setKey(k); hasKey = true; keyDialog = false
+                    scope.launch { Analysis.refresh() }
+                }) { Text("সেভ করুন") }
+            },
+            dismissButton = {
+                Row {
+                    if (hasKey) TextButton(onClick = { ClaudeAnalysis.setKey(null); hasKey = false; keyDialog = false }) { Text("key মুছুন", color = Bad) }
+                    TextButton(onClick = { keyDialog = false }) { Text("বাতিল") }
+                }
+            },
+        )
+    }
     // Fresh when older than an hour.
     LaunchedEffect(Unit) { Analysis.refresh(minAgeMs = 60 * 60_000L) }
 
@@ -81,8 +119,9 @@ fun BnAnalysisScreen(onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Pal.c.foreground) }
             Column(Modifier.weight(1f)) {
                 Text("বিশ্লেষণ", fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Pal.c.foreground)
-                Text("আপডেট: ${ago(d.at)} · প্রতি ঘণ্টায় নতুন", fontSize = 12.sp, color = Pal.c.mutedForeground)
+                Text("আপডেট: ${ago(d.at)} · প্রতি ঘণ্টায় নতুন" + if (hasKey) " · Claude" else "", fontSize = 12.sp, color = Pal.c.mutedForeground)
             }
+            TextButton(onClick = { keyDialog = true }) { Text(if (hasKey) "🔑✓" else "🔑") }
             if (busy) CircularProgressIndicator(Modifier.padding(12.dp).size(22.dp), strokeWidth = 2.dp, color = Indigo)
             else TextButton(onClick = { scope.launch { Analysis.refresh() } }) { Text("↻ এখনই") }
         }
@@ -94,7 +133,7 @@ fun BnAnalysisScreen(onBack: () -> Unit) {
             val r = d.result
             if (r == null) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) {
-                    Text(if (busy) "আপনার সব তথ্য দেখে বিশ্লেষণ তৈরি হচ্ছে… ⏳" else "এখনো কোনো বিশ্লেষণ নেই। ‘↻ এখনই’ চাপুন।",
+                    Text(if (busy) "আপনার সব তথ্য দেখে বিশ্লেষণ তৈরি হচ্ছে… ⏳" else if (!hasKey) "Claude দিয়ে বিশ্লেষণের জন্য উপরে 🔑 চেপে আপনার Claude API key দিন, তারপর ‘↻ এখনই’ চাপুন।" else "এখনো কোনো বিশ্লেষণ নেই। ‘↻ এখনই’ চাপুন।",
                         color = Pal.c.mutedForeground, textAlign = TextAlign.Center)
                 }
                 return@Column

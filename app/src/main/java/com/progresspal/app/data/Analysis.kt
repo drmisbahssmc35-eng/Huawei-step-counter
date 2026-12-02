@@ -72,6 +72,7 @@ object Analysis {
     fun init(context: Context) {
         if (::file.isInitialized) return
         appContext = context.applicationContext
+        ClaudeAnalysis.init(appContext)
         file = File(appContext.filesDir, "analysis.json")
         if (file.exists()) runCatching { _data.value = json.decodeFromString<AnalysisData>(file.readText()) }
         runCatching { schedule() }
@@ -97,7 +98,8 @@ object Analysis {
     suspend fun refresh(minAgeMs: Long = 0): String? = withContext(Dispatchers.IO) {
         if (_busy.value) return@withContext null
         if (System.currentTimeMillis() - _data.value.at < minAgeMs) return@withContext null
-        if (!Cloud.signedIn) return@withContext "বিশ্লেষণের জন্য Progress Pal-এ Google দিয়ে সাইন ইন করুন".also { e -> update { it.copy(error = e) } }
+        val useClaude = ClaudeAnalysis.hasKey
+        if (!useClaude && !Cloud.signedIn) return@withContext "বিশ্লেষণের জন্য Progress Pal-এ Google দিয়ে সাইন ইন করুন".also { e -> update { it.copy(error = e) } }
         _busy.value = true
         try {
             val summary = summary()
@@ -105,13 +107,19 @@ object Analysis {
                 put("summary", summary)
                 _data.value.summary?.let { prev -> runCatching { put("previous", json.parseToJsonElement(prev)) } }
             }.toString()
-            val text = Cloud.callFunction("bn-analysis", body)
+            val text = if (useClaude) ClaudeAnalysis.analyse(body) else Cloud.callFunction("bn-analysis", body)
             val res = json.decodeFromString<AnResult>(text)
             update { it.copy(result = res, at = System.currentTimeMillis(), summary = summary.toString(), error = null, done = emptyList()) }
             null
         } catch (e: Exception) {
             val m = e.message.orEmpty()
             val msg = when {
+                e is com.anthropic.errors.UnauthorizedException -> "Claude API key ঠিক নেই — 🔑 চেপে সঠিক key দিন"
+                e is com.anthropic.errors.PermissionDeniedException -> "এই Claude API key দিয়ে Sonnet ব্যবহারের অনুমতি নেই"
+                e is com.anthropic.errors.RateLimitException -> "Claude এখন ব্যস্ত — একটু পরে আবার চেষ্টা হবে"
+                e is com.anthropic.errors.BadRequestException && m.contains("credit", true) -> "Anthropic অ্যাকাউন্টে ব্যালান্স নেই — console.anthropic.com-এ ক্রেডিট যোগ করুন"
+                e is com.anthropic.errors.AnthropicIoException -> "ইন্টারনেট সংযোগ নেই"
+                m == "refusal" -> "Claude এবার উত্তর দেয়নি — একটু পরে আবার চেষ্টা করুন"
                 m.contains("429") || m.contains("rate_limited") -> "AI এখন ব্যস্ত — একটু পরে আবার চেষ্টা হবে"
                 m.contains("402") || m.contains("no_credits") -> "Lovable AI ক্রেডিট শেষ — Lovable-এ ক্রেডিট যোগ করুন"
                 m.contains("Unable to resolve host", true) -> "ইন্টারনেট সংযোগ নেই"
