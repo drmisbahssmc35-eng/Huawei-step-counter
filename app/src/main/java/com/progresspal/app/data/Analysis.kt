@@ -119,6 +119,8 @@ object Analysis {
                 e is com.anthropic.errors.RateLimitException -> "Claude এখন ব্যস্ত — একটু পরে আবার চেষ্টা হবে"
                 e is com.anthropic.errors.BadRequestException && m.contains("credit", true) -> "Anthropic অ্যাকাউন্টে ব্যালান্স নেই — console.anthropic.com-এ ক্রেডিট যোগ করুন"
                 e is com.anthropic.errors.AnthropicIoException -> "ইন্টারনেট সংযোগ নেই"
+                m.contains("Gemini HTTP 429") -> "আজকের ফ্রি সীমা শেষ বা Gemini ব্যস্ত — একটু পরে আবার চেষ্টা হবে"
+                m.contains("Gemini HTTP 400") && m.contains("API key", true) || m.contains("Gemini HTTP 403") -> "Gemini key ঠিক নেই — 🔑 চেপে সঠিক key দিন"
                 m == "refusal" -> "Claude এবার উত্তর দেয়নি — একটু পরে আবার চেষ্টা করুন"
                 m.contains("429") || m.contains("rate_limited") -> "AI এখন ব্যস্ত — একটু পরে আবার চেষ্টা হবে"
                 m.contains("402") || m.contains("no_credits") -> "Lovable AI ক্রেডিট শেষ — Lovable-এ ক্রেডিট যোগ করুন"

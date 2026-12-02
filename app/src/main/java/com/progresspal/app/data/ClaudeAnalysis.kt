@@ -11,6 +11,14 @@ import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.StopReason
 import java.time.Duration
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 /**
  * Writes the বিশ্লেষণ with Claude (Opus 5.5) directly from the phone. The user's Anthropic API key is typed
@@ -87,9 +95,66 @@ object ClaudeAnalysis {
         .putAdditionalProperty("additionalProperties", JsonValue.from(false))
         .build()
 
-    /** Sends the numbers to Claude and returns the analysis JSON text (same shape as AnResult). */
+    /** Which AI the saved key belongs to: Google Gemini (free key from aistudio.google.com, starts with "AIza") or Claude. */
+    val isGemini: Boolean get() = ::prefs.isInitialized && !prefs.getString("api_key", null).orEmpty().startsWith("sk-ant-")
+
+    /** Sends the numbers to the AI and returns the analysis JSON text (same shape as AnResult). */
     fun analyse(userJson: String): String {
         val apiKey = prefs.getString("api_key", null) ?: error("no_key")
+        return if (apiKey.startsWith("sk-ant-")) claude(apiKey, userJson) else gemini(apiKey, userJson)
+    }
+
+    // ---- Google Gemini (free tier) ----
+    private const val GEMINI_MODEL = "gemini-flash-latest"
+
+    private fun gStr() = buildJsonObject { put("type", "STRING") }
+    private fun gList() = buildJsonObject { put("type", "ARRAY"); put("items", gStr()) }
+    private fun gObj(props: Map<String, kotlinx.serialization.json.JsonObject>) = buildJsonObject {
+        put("type", "OBJECT")
+        put("properties", kotlinx.serialization.json.JsonObject(props))
+        put("required", kotlinx.serialization.json.JsonArray(props.keys.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+    }
+    private fun gSection() = gObj(linkedMapOf(
+        "score" to buildJsonObject { put("type", "INTEGER") },
+        "trend" to buildJsonObject { put("type", "STRING"); put("enum", kotlinx.serialization.json.JsonArray(listOf("up", "down", "same").map { kotlinx.serialization.json.JsonPrimitive(it) })) },
+        "trend_text" to gStr(),
+        "strengths" to gList(),
+        "weaknesses" to gList(),
+        "fixes" to gList(),
+        "tasks" to buildJsonObject { put("type", "ARRAY"); put("items", gObj(linkedMapOf("title" to gStr(), "detail" to gStr(), "when" to gStr()))) },
+        "expert_view" to gStr(),
+    ))
+
+    private fun gemini(apiKey: String, userJson: String): String {
+        val body = buildJsonObject {
+            put("systemInstruction", buildJsonObject { put("parts", buildJsonArray { add(buildJsonObject { put("text", SYSTEM_PROMPT) }) }) })
+            put("contents", buildJsonArray { add(buildJsonObject { put("role", "user"); put("parts", buildJsonArray { add(buildJsonObject { put("text", userJson) }) }) }) })
+            put("generationConfig", buildJsonObject {
+                put("responseMimeType", "application/json")
+                put("responseSchema", gObj(linkedMapOf("headline" to gStr(), "productivity" to gSection(), "finance" to gSection(), "closing" to gStr())))
+            })
+        }.toString()
+        val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent")
+        val con = (url.openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"; doOutput = true; connectTimeout = 30_000; readTimeout = 180_000
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+        try {
+            con.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = con.responseCode
+            val text = (if (code in 200..299) con.inputStream else con.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw java.io.IOException("Gemini HTTP $code: ${text.take(300)}")
+            val root = Json.parseToJsonElement(text).jsonObject
+            val out = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
+                ?.joinToString("") { it.jsonObject["text"]?.jsonPrimitive?.content.orEmpty() }.orEmpty()
+            if (out.isBlank()) error("empty_answer")
+            return out.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        } finally { con.disconnect() }
+    }
+
+    // ---- Claude ----
+    private fun claude(apiKey: String, userJson: String): String {
         val client = AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(Duration.ofMinutes(4)).build()
         try {
             val params = MessageCreateParams.builder()
