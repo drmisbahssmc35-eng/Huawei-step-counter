@@ -80,7 +80,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun backupToCloud(quiet: Boolean = false) = viewModelScope.launch {
         if (!com.progresspal.app.data.Cloud.signedIn) {
             if (!quiet) toast("Sign in to Progress Pal with Google first (Home → account) to back up to the cloud")
-            setCloudStatus("Not backed up — Progress Pal isn't signed in with Google"); return@launch
+            saveCloudStatus("Not backed up — Progress Pal isn't signed in with Google"); return@launch
         }
         val ok = withContext(Dispatchers.IO) {
             val money = Backup.toJson(repo.snapshot())
@@ -89,7 +89,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 (card == null || com.progresspal.app.data.Cloud.putBackup("money_card", card))
         }
         val now = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a"))
-        if (ok) { cloudDirty = false; setCloudStatus("☁ Backed up $now") } else setCloudStatus("Cloud backup failed $now — will retry")
+        if (ok) { cloudDirty = false; saveCloudStatus("☁ Backed up $now") } else saveCloudStatus("Cloud backup failed $now — will retry")
         if (!quiet) toast(if (ok) "Backed up to the cloud" else "Cloud backup failed — check the internet")
         if (!ok) scheduleCloudBackup()
     }
@@ -122,7 +122,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { repo.restore(Backup.fromJson(b.first)) }.onSuccess { toast("Money data restored from your cloud backup") }
     }
 
-    private fun setCloudStatus(s: String) { cloudStatus = s; prefs.edit().putString("cloud_status", s).apply() }
+    private fun saveCloudStatus(s: String) { cloudStatus = s; prefs.edit().putString("cloud_status", s).apply() }
 
     fun toggleHide() { hideBalance = !hideBalance; prefs.edit().putBoolean("hide", hideBalance).apply() }
     fun toggleHideUnused() { hideUnusedCategories = !hideUnusedCategories; prefs.edit().putBoolean("hideUnusedCats", hideUnusedCategories).apply() }
