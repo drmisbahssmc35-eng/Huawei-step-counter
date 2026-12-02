@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,6 +41,8 @@ fun TxnEditScreen(vm: MainViewModel, nav: NavController, id: Long) {
     var note by remember { mutableStateOf("") }
     var exclude by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }
+    // Calculator keypad: opens by itself for a new transaction, and whenever the amount is tapped.
+    var pad by remember { mutableStateOf(id == 0L) }
 
     LaunchedEffect(id) {
         if (id != 0L) {
@@ -76,16 +79,30 @@ fun TxnEditScreen(vm: MainViewModel, nav: NavController, id: Long) {
     val toW = L.walletMap[toWalletId]
     val differentCurrency = mode == MODE_TRANSFER && fromW != null && toW != null && fromW.currency != toW.currency
 
+    val amountColor = when (mode) { TxType.INCOME -> IncomeBlue; TxType.EXPENSE -> ExpenseRed; else -> Color.White }
+    val quick = remember(L.txns, mode) {
+        L.txns.asSequence().filter { it.type == mode || mode == MODE_TRANSFER }.take(300)
+            .map { Math.round(it.amount) }.filter { it > 0 }.groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }.take(4).map { it.key }
+            .ifEmpty { listOf(100L, 50L, 500L, 1000L) }
+    }
+    androidx.activity.compose.BackHandler(enabled = pad) { pad = false }
     Scaffold(
         containerColor = Color.Black,
+        bottomBar = {
+            if (pad) CalcPad(amount, amountColor, quick, onChange = { amount = it }) {
+                amount = Calc.eval(amount)?.let { Calc.clean(it) } ?: amount
+                pad = false
+            }
+        },
         topBar = {
             BackTopBar(if (id == 0L) "Add transaction" else "Edit transaction", nav) {
                 if (original != null) IconButton(onClick = { dialog = "delete" }) { Icon(Icons.Default.Delete, "Delete") }
             }
         }
-    ) { pad ->
+    ) { pv ->
         if (!loaded) return@Scaffold
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.padding(pv).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(TxType.EXPENSE to "Expense", TxType.INCOME to "Income", MODE_TRANSFER to "Transfer").forEachIndexed { i, (m, label) ->
                     SegmentedButton(
@@ -98,20 +115,23 @@ fun TxnEditScreen(vm: MainViewModel, nav: NavController, id: Long) {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                amount, { amount = it.filter { c -> c.isDigit() || c == '.' } },
-                label = { Text("Amount" + (fromW?.let { " (${it.currency})" } ?: "")) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                textStyle = LocalTextStyle.current.copy(
-                    fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                    color = when (mode) { TxType.INCOME -> IncomeBlue; TxType.EXPENSE -> ExpenseRed; else -> Color.White }
-                ),
-                singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
+            Column(
+                Modifier.fillMaxWidth().background(CardBg, MaterialTheme.shapes.medium)
+                    .clickable { pad = true }.padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text("Amount" + (fromW?.let { " (${it.currency})" } ?: ""), color = if (pad) Color(0xFF4CAF50) else Muted, fontSize = 12.sp)
+                Text(
+                    if (amount.isEmpty()) "0" else Calc.pretty(amount),
+                    fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                    color = if (amount.isEmpty()) Muted else amountColor, maxLines = 1
+                )
+                if (Calc.hasOp(amount)) Calc.eval(amount)?.let { Text("= " + Calc.pretty(Calc.clean(it)), color = Muted, fontSize = 14.sp) }
+                if (pad) HorizontalDivider(Modifier.padding(top = 6.dp), thickness = 2.dp, color = Color(0xFF4CAF50))
+            }
             Spacer(Modifier.height(12.dp))
             if (mode == MODE_TRANSFER) {
-                FieldRow(fromW?.icon ?: "👛", "From wallet", fromW?.name ?: "Select") { dialog = "from" }
-                FieldRow(toW?.icon ?: "👛", "To wallet", toW?.name ?: "Select") { dialog = "to" }
+                FieldRow(fromW?.icon ?: "👛", "From wallet", fromW?.name ?: "Select") { pad = false; dialog = "from" }
+                FieldRow(toW?.icon ?: "👛", "To wallet", toW?.name ?: "Select") { pad = false; dialog = "to" }
                 if (differentCurrency) {
                     OutlinedTextField(
                         received, { received = it.filter { c -> c.isDigit() || c == '.' } },
@@ -122,11 +142,13 @@ fun TxnEditScreen(vm: MainViewModel, nav: NavController, id: Long) {
                 }
             } else {
                 val c = L.catMap[categoryId]
-                FieldRow(c?.icon ?: "❔", "Category", c?.name ?: "Select category") { dialog = "cat" }
-                FieldRow(fromW?.icon ?: "👛", "Wallet", fromW?.name ?: "Select") { dialog = "from" }
+                FieldRow(c?.icon ?: "❔", "Category", c?.name ?: "Select category") { pad = false; dialog = "cat" }
+                FieldRow(fromW?.icon ?: "👛", "Wallet", fromW?.name ?: "Select") { pad = false; dialog = "from" }
             }
-            FieldRow("📅", "Date", Fmt.day(date)) { dialog = "date" }
-            OutlinedTextField(note, { note = it }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            FieldRow("📅", "Date", Fmt.day(date)) { pad = false; dialog = "date" }
+            OutlinedTextField(note, { note = it }, label = { Text("Note") },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                    .onFocusChanged { if (it.isFocused) pad = false })
             if (mode != MODE_TRANSFER) Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(exclude, { exclude = it })
                 Text("Exclude from reports")
@@ -135,7 +157,7 @@ fun TxnEditScreen(vm: MainViewModel, nav: NavController, id: Long) {
             Button(
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 onClick = {
-                    val a = amount.toDoubleOrNull()
+                    val a = Calc.eval(amount)
                     when {
                         a == null || a <= 0 -> vm.toast("Enter an amount")
                         walletId == 0L -> vm.toast("Choose a wallet")
