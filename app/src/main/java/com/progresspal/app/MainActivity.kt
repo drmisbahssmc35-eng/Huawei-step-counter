@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.reading.ReadingGraph.init(applicationContext)
         com.progresspal.app.data.Zikir.init(applicationContext)
         com.progresspal.app.money.cards.CreditCards.init(applicationContext)
+        com.progresspal.app.data.Analysis.init(applicationContext)
         if (savedInstanceState == null) handleAuth(intent)
         intent?.getStringExtra(EXTRA_OPEN)?.let { pendingRoute.value = it }
         // Needed for the Azan's Stop notification (Android 13+).
@@ -163,6 +164,7 @@ fun App() {
                 onOpenPpt = { nav.navigate("ppt") },
                 onOpenOt = { nav.navigate("otlog") },
                 onOpenMoney = { nav.navigate("money") },
+                onOpenBnAnalysis = { nav.navigate("bnanalysis") },
             )
         }
         composable("project/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
@@ -180,6 +182,7 @@ fun App() {
         composable("money?add={add}", arguments = listOf(navArgument("add") { type = NavType.BoolType; defaultValue = false })) { entry ->
             com.progresspal.app.money.MoneyScreen(back, startAdd = entry.arguments?.getBoolean("add") ?: false)
         }
+        composable("bnanalysis") { com.progresspal.app.ui.screens.BnAnalysisScreen(back) }
         composable("otlog") { com.progresspal.app.ui.screens.OtLogbookScreen(back) }
         composable("ppt") { com.progresspal.app.ppt.PptScreen(back) }
         composable("arthro") { com.progresspal.app.ui.screens.ArthroscopyScreen(back) }

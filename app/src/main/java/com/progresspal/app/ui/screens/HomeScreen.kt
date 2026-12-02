@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.AccountTree
@@ -89,6 +90,7 @@ fun HomeScreen(
     onOpenPpt: () -> Unit,
     onOpenOt: () -> Unit,
     onOpenMoney: () -> Unit,
+    onOpenBnAnalysis: () -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(today()) }
     var showAdd by remember { mutableStateOf(false) }
@@ -144,6 +146,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LinkCard(Icons.Filled.Insights, Brand.purple, "বিশ্লেষণ (Analysis)", "বিশেষজ্ঞদের চোখে আপনার কাজ ও টাকা · প্রতি ঘণ্টায়", onOpenBnAnalysis)
             LinkCard(Icons.Filled.SportsMartialArts, Brand.coral, "Time vs Task Challenge", "Beat the clock, complete your tasks!", onOpenChallenge)
             LinkCard(Icons.Filled.Timeline, Brand.blue, "Project Portfolio", "All ongoing projects on one timeline", onOpenPortfolio)
             LinkCard(Icons.Filled.OndemandVideo, Brand.coral, "Vinay Watch Tracker", "Dr. Vinay Singh's videos · watch time, streaks, ranks", onOpenWatch)

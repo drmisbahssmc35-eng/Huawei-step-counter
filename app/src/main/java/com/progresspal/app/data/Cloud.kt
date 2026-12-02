@@ -73,6 +73,35 @@ object Cloud {
 
     val signedIn get() = refreshToken != null
 
+    /** Init for background work: only when not done yet (no sync started). */
+    fun ensureInit(context: Context) {
+        if (::prefs.isInitialized) return
+        prefs = context.getSharedPreferences("cloud", Context.MODE_PRIVATE)
+        accessToken = prefs.getString("access", null)
+        refreshToken = prefs.getString("refresh", null)
+        expiresAt = prefs.getLong("expires", 0)
+        userId = prefs.getString("uid", null)
+    }
+
+    /** Calls one of the cloud's edge functions as the signed-in user; returns the response body. */
+    fun callFunction(name: String, body: String): String {
+        val t = token() ?: throw IOException("Not signed in")
+        val conn = URL("$SUPABASE_URL/functions/v1/$name").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 20_000; conn.readTimeout = 120_000
+            conn.setRequestProperty("apikey", ANON_KEY)
+            conn.setRequestProperty("Authorization", "Bearer $t")
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() } ?: ""
+            if (code !in 200..299) throw IOException("HTTP $code: ${text.take(200)}")
+            return text
+        } finally { conn.disconnect() }
+    }
+
     fun init(context: Context) {
         prefs = context.getSharedPreferences("cloud", Context.MODE_PRIVATE)
         accessToken = prefs.getString("access", null)
