@@ -47,3 +47,7 @@
 -dontwarn org.slf4j.**
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn kotlin.reflect.**
+-dontwarn com.github.victools.**
+-dontwarn java.lang.reflect.AnnotatedType
+-dontwarn java.lang.reflect.AnnotatedParameterizedType
+-dontwarn java.lang.reflect.**
