@@ -187,6 +187,29 @@ object Cloud {
         }
     }
 
+    // ───────────────────────── Private app backups (table app_backups) ─────────────────────────
+
+    /** Saves a named backup (e.g. "money") for the signed-in account. Returns false when signed out / offline. */
+    fun putBackup(name: String, data: String): Boolean = runCatching {
+        val t = token() ?: return false
+        val uid = userId ?: return false
+        upsert("app_backups", listOf(buildJsonObject {
+            put("user_id", uid); put("name", name); put("data", data)
+            put("updated_at", java.time.Instant.now().toString())
+        }), t, onConflict = "user_id,name")
+        true
+    }.getOrDefault(false)
+
+    /** A named backup and when it was saved (epoch ms), or null. */
+    fun getBackup(name: String): Pair<String, Long>? = runCatching {
+        val t = token() ?: return null
+        val rows = json.parseToJsonElement(http("GET", "/rest/v1/app_backups?select=data,updated_at&name=eq.${URLEncoder.encode(name, "UTF-8")}", null, t)).jsonArray
+        val o = rows.firstOrNull()?.jsonObject ?: return null
+        val data = o["data"]?.jsonPrimitive?.contentOrNull ?: return null
+        val at = o["updated_at"]?.jsonPrimitive?.contentOrNull?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() } ?: 0L
+        data to at
+    }.getOrNull()
+
     private fun get(table: String, token: String): JsonArray =
         json.parseToJsonElement(http("GET", "/rest/v1/$table?select=*", null, token)).jsonArray
 

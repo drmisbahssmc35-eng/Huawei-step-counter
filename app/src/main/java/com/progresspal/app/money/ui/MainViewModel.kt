@@ -18,6 +18,7 @@ import com.progresspal.app.money.data.WalletSetting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.YearMonth
@@ -55,7 +56,73 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { repo.seedIfEmpty() }
+        // Cloud backup: a minute after any change, save everything to the Progress Pal account.
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(repo.wallets, repo.categories, repo.txns, repo.budgets) { a, b, c, d -> listOf(a.size, b.hashCode(), c.hashCode(), d.hashCode()) }
+                .drop(1)
+                .collect { cloudDirty = true; scheduleCloudBackup() }
+        }
+        viewModelScope.launch { autoRestoreIfEmpty() }
     }
+
+    // ───── Cloud backup to the Progress Pal Google account ─────
+    var cloudStatus by mutableStateOf(prefs.getString("cloud_status", null))
+        private set
+    private var cloudDirty = false
+    private var cloudJob: kotlinx.coroutines.Job? = null
+
+    private fun scheduleCloudBackup() {
+        cloudJob?.cancel()
+        cloudJob = viewModelScope.launch { kotlinx.coroutines.delay(60_000); backupToCloud(quiet = true) }
+    }
+
+    /** Saves wallets, categories, transactions, budgets and the credit card to the cloud. */
+    fun backupToCloud(quiet: Boolean = false) = viewModelScope.launch {
+        if (!com.progresspal.app.data.Cloud.signedIn) {
+            if (!quiet) toast("Sign in to Progress Pal with Google first (Home → account) to back up to the cloud")
+            setCloudStatus("Not backed up — Progress Pal isn't signed in with Google"); return@launch
+        }
+        val ok = withContext(Dispatchers.IO) {
+            val money = Backup.toJson(repo.snapshot())
+            val card = runCatching { java.io.File(getApplication<Application>().filesDir, "credit_cards.json").takeIf { it.exists() }?.readText() }.getOrNull()
+            com.progresspal.app.data.Cloud.putBackup("money", money) &&
+                (card == null || com.progresspal.app.data.Cloud.putBackup("money_card", card))
+        }
+        val now = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a"))
+        if (ok) { cloudDirty = false; setCloudStatus("☁ Backed up $now") } else setCloudStatus("Cloud backup failed $now — will retry")
+        if (!quiet) toast(if (ok) "Backed up to the cloud" else "Cloud backup failed — check the internet")
+        if (!ok) scheduleCloudBackup()
+    }
+
+    /** Replaces everything here with the cloud backup. */
+    fun restoreFromCloud() = viewModelScope.launch {
+        val b = withContext(Dispatchers.IO) { com.progresspal.app.data.Cloud.getBackup("money") }
+        if (b == null) { toast("No cloud backup found for this account"); return@launch }
+        try {
+            val data = Backup.fromJson(b.first)
+            repo.restore(data)
+            withContext(Dispatchers.IO) {
+                com.progresspal.app.data.Cloud.getBackup("money_card")?.let { (card, _) ->
+                    java.io.File(getApplication<Application>().filesDir, "credit_cards.json").writeText(card)
+                }
+            }
+            selectedWallet = null
+            toast("Restored ${data.txns.size} transactions from the cloud" + " (credit card: reopen Progress Pal to load it)")
+        } catch (e: Exception) { toast("Restore failed: ${e.message}") }
+    }
+
+    /** A new phone / reinstall: nothing here yet but a cloud backup exists → bring it back. */
+    private suspend fun autoRestoreIfEmpty() {
+        kotlinx.coroutines.delay(1500)
+        if (!com.progresspal.app.data.Cloud.signedIn || prefs.getBoolean("cloud_restored_check", false)) return
+        prefs.edit().putBoolean("cloud_restored_check", true).apply()
+        val empty = withContext(Dispatchers.IO) { repo.snapshot().txns.isEmpty() }
+        if (!empty) return
+        val b = withContext(Dispatchers.IO) { com.progresspal.app.data.Cloud.getBackup("money") } ?: return
+        runCatching { repo.restore(Backup.fromJson(b.first)) }.onSuccess { toast("Money data restored from your cloud backup") }
+    }
+
+    private fun setCloudStatus(s: String) { cloudStatus = s; prefs.edit().putString("cloud_status", s).apply() }
 
     fun toggleHide() { hideBalance = !hideBalance; prefs.edit().putBoolean("hide", hideBalance).apply() }
     fun toggleHideUnused() { hideUnusedCategories = !hideUnusedCategories; prefs.edit().putBoolean("hideUnusedCats", hideUnusedCategories).apply() }

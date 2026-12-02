@@ -62,6 +62,28 @@ fun LinksScreen(vm: MainViewModel, nav: NavController) {
             )
         }
 
+        // Cloud backup to the Progress Pal Google account
+        var confirmRestore by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg).padding(16.dp)) {
+            Text("☁ Cloud backup", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(
+                if (com.progresspal.app.data.Cloud.signedIn) (vm.cloudStatus ?: "On — saves a minute after every change") + "\nWallets, transactions, categories, budgets and the credit card are saved to your Progress Pal Google account."
+                else "Off — sign in to Progress Pal with Google (on its first screen / account page) and your Money data backs up automatically.",
+                color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp),
+            )
+            if (com.progresspal.app.data.Cloud.signedIn) Row {
+                TextButton(onClick = { vm.backupToCloud() }) { Text("Back up now") }
+                TextButton(onClick = { confirmRestore = true }) { Text("Restore from cloud") }
+            }
+        }
+        if (confirmRestore) AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("Restore from the cloud?") },
+            text = { Text("Everything in Money Management here is replaced by the last cloud backup.") },
+            confirmButton = { TextButton(onClick = { confirmRestore = false; vm.restoreFromCloud() }) { Text("Restore") } },
+            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Cancel") } },
+        )
+
         // Money Lover
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg).padding(16.dp)) {
             Text("🔄 Money Lover", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
