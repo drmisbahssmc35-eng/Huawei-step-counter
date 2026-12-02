@@ -105,7 +105,8 @@ object ClaudeAnalysis {
     }
 
     // ---- Google Gemini (free tier) ----
-    private const val GEMINI_MODEL = "gemini-flash-latest"
+    /** Tried in order: when one is busy (503/500/429), the next free model is used. */
+    private val GEMINI_MODELS = listOf("gemini-flash-latest", "gemini-flash-lite-latest")
 
     private fun gStr() = buildJsonObject { put("type", "STRING") }
     private fun gList() = buildJsonObject { put("type", "ARRAY"); put("items", gStr()) }
@@ -134,7 +135,24 @@ object ClaudeAnalysis {
                 put("responseSchema", gObj(linkedMapOf("headline" to gStr(), "productivity" to gSection(), "finance" to gSection(), "closing" to gStr())))
             })
         }.toString()
-        val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent")
+        var last: Exception? = null
+        for (attempt in 0 until 4) {
+            val model = GEMINI_MODELS[attempt % GEMINI_MODELS.size]
+            try {
+                return geminiOnce(apiKey, model, body)
+            } catch (e: java.io.IOException) {
+                last = e
+                val m = e.message.orEmpty()
+                val busy = m.contains("HTTP 503") || m.contains("HTTP 500") || m.contains("HTTP 429") || e is java.net.SocketTimeoutException
+                if (!busy) throw e
+                Thread.sleep(if (attempt == 0) 3_000L else 10_000L)
+            }
+        }
+        throw last ?: java.io.IOException("Gemini HTTP 503")
+    }
+
+    private fun geminiOnce(apiKey: String, model: String, body: String): String {
+        val url = java.net.URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
         val con = (url.openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "POST"; doOutput = true; connectTimeout = 30_000; readTimeout = 180_000
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
