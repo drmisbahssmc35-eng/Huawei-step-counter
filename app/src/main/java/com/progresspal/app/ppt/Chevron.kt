@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -132,7 +133,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawChevron(
     val n = fills.size.coerceAtLeast(1)
     val seg = width / n
     val tip = minOf(height * 0.45f, seg * 0.35f)
-    androidx.compose.ui.graphics.drawscope.translate(left, top) {
+    translate(left, top) {
         for (i in 0 until n) {
             val p = segmentPath(i, n, width, height)
             drawPath(p, ChevronGray)
