@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,4 +115,67 @@ fun ChevronBar(labels: List<String>, fills: List<Float>, colors: List<Color>, he
             }
         }
     }
+}
+
+/**
+ * Canvas version of [ChevronBar] for the timeline: draws the arrow segments into [left, left+width],
+ * fills each by [fills], and writes the labels when [measurer] is given and there is room.
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawChevron(
+    left: Float, top: Float, width: Float, height: Float,
+    fills: List<Float>, colors: List<Color>,
+    labels: List<String> = emptyList(),
+    measurer: androidx.compose.ui.text.TextMeasurer? = null,
+    fontSize: Int = 10,
+) {
+    if (width <= 0f || height <= 0f) return
+    val n = fills.size.coerceAtLeast(1)
+    val seg = width / n
+    val tip = minOf(height * 0.45f, seg * 0.35f)
+    androidx.compose.ui.graphics.drawscope.translate(left, top) {
+        for (i in 0 until n) {
+            val p = segmentPath(i, n, width, height)
+            drawPath(p, ChevronGray)
+            val f = fills.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+            if (f > 0f) clipPath(p) {
+                val l = seg * i
+                val fillW = if (f >= 1f) seg + height else seg * f
+                drawRect(Brush.verticalGradient(listOf(colors[0], colors[1]), 0f, height), Offset(l - 1f, 0f), Size(fillW + 1f, height))
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), 0f, height * 0.55f),
+                    Offset(l - 1f, 0f), Size(fillW + 1f, height * 0.55f)
+                )
+            }
+        }
+        for (i in 1 until n) {
+            val x = seg * i
+            val seam = Path().apply { moveTo(x, 0f); lineTo(x + tip, height / 2f); lineTo(x, height) }
+            drawPath(seam, Color.Black, style = Stroke(width = height * 0.09f))
+        }
+        if (measurer != null && labels.isNotEmpty()) {
+            for (i in 0 until n) {
+                val maxW = (seg - tip - 8f).toInt()
+                if (maxW < 24) continue
+                val filled = fills.getOrElse(i) { 0f } >= 0.5f
+                val t = measurer.measure(
+                    labels.getOrElse(i) { "" },
+                    androidx.compose.ui.text.TextStyle(
+                        fontSize = fontSize.sp,
+                        fontWeight = if (filled) FontWeight.Bold else FontWeight.Medium,
+                        color = if (filled) Color.White else ChevronGrayText,
+                    ),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = maxW),
+                )
+                val cx = seg * i + (if (i == 0) 0f else tip) + (seg - (if (i == 0) 0f else tip) - t.size.width) / 2f
+                drawText(t, topLeft = Offset(cx, (height - t.size.height) / 2f))
+            }
+        }
+    }
+}
+
+/** Time used of each subtask (0..1), stopping at its completion. */
+fun kidTimeFills(tree: Tree, kids: List<Node>, now: Long): List<Float> = kids.map { k ->
+    val kc = tree.completedAt(k) ?: now
+    ((kc - k.startMs).toFloat() / maxOf(1L, k.endMs - k.startMs)).coerceIn(0f, 1f)
 }

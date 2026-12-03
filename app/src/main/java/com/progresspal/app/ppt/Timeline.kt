@@ -480,8 +480,11 @@ fun TimelineScreen(projects: List<Node>, tree: Tree, now: Long, onBack: () -> Un
                                     val progress = tree.progress(p)
                                     val done = tree.completedAt(p) != null
                                     val overdue = !done && now > p.endMs
-                                    val h = minOf(rowHPx * 0.34f, 30.dp.toPx())
-                                    val top = y + rowHPx * 0.20f
+                                    val kids = tree.kids(p.id)
+                                    val chev = kids.isNotEmpty()
+                                    val h = if (chev) minOf(rowHPx * 0.30f, 28.dp.toPx()) else minOf(rowHPx * 0.34f, 30.dp.toPx())
+                                    val top = y + rowHPx * (if (chev) 0.10f else 0.20f)
+                                    val th = h * 0.72f
                                     val l = xOf(p.startMs)
                                     val r = maxOf(xOf(p.endMs), l + h)
                                     val radius = CornerRadius(h / 2f)
@@ -492,6 +495,19 @@ fun TimelineScreen(projects: List<Node>, tree: Tree, now: Long, onBack: () -> Un
                                     } else if (l > size.width) {
                                         val t = measurer.measure("starts " + fDayMonth.format(Date(p.startMs)) + "  ▶", TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = base))
                                         drawText(t, topLeft = Offset(size.width - t.size.width - 8.dp.toPx(), top + (h - t.size.height) / 2f))
+                                    } else if (chev) {
+                                        // Segmented chevron bars, as on the project cards: blue work, red time right under it
+                                        val labels = kids.map { it.title }
+                                        drawChevron(l, top, r - l, h, kids.map { tree.progress(it) }, ChevronBlue, labels, measurer, 10)
+                                        drawChevron(l, top + h + 2.dp.toPx(), r - l, th, kidTimeFills(tree, kids, now), ChevronRed, labels, measurer, 9)
+                                        if (overdue) drawRoundRect(nowColor, Offset(l, top), Size(r - l, h + th + 2.dp.toPx()), CornerRadius(h / 2f), style = Stroke(width = 2.dp.toPx()))
+                                        val label = (if (done) "✓ " else "") + percentText(progress)
+                                        val pl = measurer.measure(label, TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = textColor))
+                                        val cap = measurer.measure(
+                                            label + "   " + fDayMonth.format(Date(p.startMs)) + "  →  " + fRangeTime.format(Date(p.endMs)),
+                                            TextStyle(fontSize = 10.sp, color = subColor)
+                                        )
+                                        if (pl.size.width > 0) drawText(cap, topLeft = Offset(maxOf(l, x0) + 4.dp.toPx(), top + h + th + 5.dp.toPx()))
                                     } else {
                                         drawRoundRect(base.copy(alpha = if (dark) 0.22f else 0.15f), Offset(l, top), Size(r - l, h), radius)
                                         drawRoundRect(
@@ -680,7 +696,13 @@ private fun TimelineDetails(
             }
         }
         Spacer(Modifier.height(10.dp))
-        GradientBar(progress, vivid(accent), 16.dp)
+        val kids = tree.kids(node.id)
+        if (kids.isNotEmpty()) {
+            val labels = kids.map { it.title }
+            ChevronBar(labels, kids.map { tree.progress(it) }, ChevronBlue, 30.dp, 11)
+            Spacer(Modifier.height(2.dp))
+            ChevronBar(labels, kidTimeFills(tree, kids, now), ChevronRed, 22.dp, 9)
+        } else GradientBar(progress, vivid(accent), 16.dp)
         Spacer(Modifier.height(10.dp))
         when {
             completedAt != null -> Text("✓ Completed " + formatDateTime(completedAt), color = goodText(), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -748,9 +770,15 @@ fun TimelineEntryCard(projects: List<Node>, tree: Tree, now: Long, onOpen: () ->
                     val y = i * 20.dp.toPx() + 5.dp.toPx()
                     val l = (p.startMs - lo) / span * size.width
                     val r = maxOf((p.endMs - lo) / span * size.width, l + bh)
-                    drawRoundRect(base.copy(alpha = if (dark) 0.25f else 0.18f), Offset(l, y), Size(r - l, bh), CornerRadius(bh / 2))
-                    val pr = tree.progress(p)
-                    if (pr > 0f) drawGlowBar(l, y, maxOf((r - l) * pr, bh), bh, vivid(base))
+                    val kids = tree.kids(p.id)
+                    if (kids.isNotEmpty()) {
+                        drawChevron(l, y - 2.dp.toPx(), r - l, bh * 0.75f, kids.map { tree.progress(it) }, ChevronBlue)
+                        drawChevron(l, y - 2.dp.toPx() + bh * 0.75f + 1.dp.toPx(), r - l, bh * 0.6f, kidTimeFills(tree, kids, now), ChevronRed)
+                    } else {
+                        drawRoundRect(base.copy(alpha = if (dark) 0.25f else 0.18f), Offset(l, y), Size(r - l, bh), CornerRadius(bh / 2))
+                        val pr = tree.progress(p)
+                        if (pr > 0f) drawGlowBar(l, y, maxOf((r - l) * pr, bh), bh, vivid(base))
+                    }
                 }
                 val nx = (now - lo) / span * size.width
                 drawLine(Color(0xFFFF1744), Offset(nx, 0f), Offset(nx, size.height), 2.dp.toPx())
