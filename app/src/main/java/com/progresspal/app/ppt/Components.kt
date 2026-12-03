@@ -176,6 +176,7 @@ fun ProgressBlock(
     accent: Color = ProgressDefault.last(),
     dateKnown: Boolean = true,
     onSetCompleted: ((Long) -> Unit)? = null,
+    tree: Tree? = null,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // Once complete, the clock stops at the completion time.
@@ -198,10 +199,23 @@ fun ProgressBlock(
             Text(percentText(progress), fontWeight = FontWeight.ExtraBold, fontSize = if (big) 20.sp else 16.sp, color = lerp(accent, MaterialTheme.colorScheme.onSurface, 0.25f))
         }
         Spacer(Modifier.height(4.dp))
-        // Work progress bar with the time bar tucked right under it
-        GradientBar(progress, vivid(accent), if (big) 18.dp else 14.dp)
-        Spacer(Modifier.height(4.dp))
-        GradientBar(elapsed.toFloat() / total.toFloat(), timeColors, if (big) 9.dp else 7.dp)
+        val kids = tree?.kids(node.id).orEmpty()
+        if (tree != null && kids.isNotEmpty()) {
+            // Segmented chevron bars: one arrow per subtask (blue = work done, red = time used)
+            val labels = kids.map { it.title }
+            ChevronBar(labels, kids.map { tree.progress(it) }, ChevronBlue, if (big) 34.dp else 28.dp, if (big) 12 else 10)
+            Spacer(Modifier.height(2.dp))
+            ChevronBar(labels, kids.map { k ->
+                val kc = tree.completedAt(k) ?: now
+                val kt = maxOf(1L, k.endMs - k.startMs)
+                ((kc - k.startMs).toFloat() / kt).coerceIn(0f, 1f)
+            }, ChevronRed, if (big) 26.dp else 22.dp, if (big) 10 else 9)
+        } else {
+            // Work progress bar with the time bar tucked right under it
+            GradientBar(progress, vivid(accent), if (big) 18.dp else 14.dp)
+            Spacer(Modifier.height(4.dp))
+            GradientBar(elapsed.toFloat() / total.toFloat(), timeColors, if (big) 9.dp else 7.dp)
+        }
         Spacer(Modifier.height(5.dp))
         when {
             complete -> Text(
@@ -325,7 +339,7 @@ fun NodeCard(
         }
         Spacer(Modifier.height(12.dp))
         ProgressBlock(node, progress, tree.completedAt(node), now, accent = accent, dateKnown = tree.dateKnown(node),
-            onSetCompleted = if (isLeaf && node.done) onSetDoneAt else null)
+            onSetCompleted = if (isLeaf && node.done) onSetDoneAt else null, tree = tree)
     }
 }
 

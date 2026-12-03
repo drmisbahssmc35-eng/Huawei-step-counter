@@ -506,7 +506,7 @@ private fun DetailHeader(
         }
         Spacer(Modifier.height(16.dp))
         ProgressBlock(node, progress, tree.completedAt(node), now, big = true, accent = accent, dateKnown = tree.dateKnown(node),
-            onSetCompleted = if (isLeaf && node.done) onSetDoneAt else null)
+            onSetCompleted = if (isLeaf && node.done) onSetDoneAt else null, tree = tree)
         Spacer(Modifier.height(14.dp))
         if (isLeaf) {
             if (node.done) {
