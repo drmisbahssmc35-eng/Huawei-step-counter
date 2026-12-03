@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.reading.ReadingGraph.init(applicationContext)
         com.progresspal.app.data.Zikir.init(applicationContext)
         com.progresspal.app.data.QuranListen.init(applicationContext)
+        if (savedInstanceState == null) com.progresspal.app.data.QuranListen.stopLeftoverTimer()
         com.progresspal.app.money.cards.CreditCards.init(applicationContext)
         com.progresspal.app.data.Analysis.init(applicationContext)
         if (savedInstanceState == null) handleAuth(intent)

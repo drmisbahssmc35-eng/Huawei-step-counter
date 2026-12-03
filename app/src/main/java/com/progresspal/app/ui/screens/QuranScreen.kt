@@ -170,6 +170,9 @@ fun QuranScreen(onBack: () -> Unit) {
         }
     }
 
+    // A timer left running by a player that was killed (app closed, phone restarted) is stopped here.
+    LaunchedEffect(playing) { if (playing == null) QuranListen.stopLeftoverTimer() }
+
     playing?.let { id -> QuranPlayer(id, onChange = { playing = it }) { playing = null } }
 
     if (editTarget) {
@@ -241,32 +244,42 @@ private fun QuranPlayer(ytId: String, onChange: (String) -> Unit, onClose: () ->
         } ?: com.progresspal.app.data.SttActivity(-7L, "Listening Quran")
     }
     var sttOn by remember { mutableStateOf(SimpleTimeTracker.isRunning(act.id)) }
+    var closed by remember { mutableStateOf(false) }
     fun stt(on: Boolean) {
+        if (on && closed) return // a late player reading after closing must not start the timer again
         if (on == sttOn) return
         sttOn = on
-        if (on) { if (!SimpleTimeTracker.isRunning(act.id)) SimpleTimeTracker.start(act, "Listening Quran") }
-        else SimpleTimeTracker.stop(act)
+        if (on) {
+            QuranListen.timerStarted(act.name)
+            if (!SimpleTimeTracker.isRunning(act.id)) SimpleTimeTracker.start(act, "Listening Quran")
+        } else {
+            QuranListen.timerStopped()
+            SimpleTimeTracker.stop(act)
+        }
     }
-    DisposableEffect(Unit) { onDispose { stt(false) } }
+    var lastSeen by remember { mutableStateOf(System.currentTimeMillis()) }
 
     var web by remember { mutableStateOf<WebView?>(null) }
     var fullView by remember { mutableStateOf<android.view.View?>(null) }
     var fullCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var lastT by remember(ytId) { mutableStateOf(-1) }
     var ended by remember(ytId) { mutableStateOf(false) }
-    val readJs = "(function(){var v=document.querySelector('video');if(!v)return '';" +
+    val pick = "var v=document.querySelector('.html5-main-video')||document.querySelector('#movie_player video')||document.querySelector('video');"
+    val readJs = "(function(){" + pick + "if(!v)return '';" +
         "return Math.floor(v.currentTime)+','+Math.floor(v.duration||0)+','+(v.ended?1:0)+','+(v.paused?1:0)+','+location.href;})()"
 
     fun urlFor(x: QVideo) = "https://m.youtube.com/watch?v=${x.ytId}" + if (!x.completed && x.positionS > 5) "&t=${x.positionS}s" else ""
 
     fun poll(w: WebView) {
         w.evaluateJavascript(readJs) { r ->
+            if (closed) return@evaluateJavascript
             val parts = r?.trim('"')?.split(',', limit = 5) ?: return@evaluateJavascript
             val t = parts.getOrNull(0)?.toIntOrNull() ?: return@evaluateJavascript
             val dur = parts.getOrNull(1)?.toIntOrNull() ?: 0
             val href = parts.getOrNull(4).orEmpty()
             if (!href.contains(ytId)) return@evaluateJavascript // another video was opened on the page
             val paused = parts.getOrNull(3) == "1"
+            lastSeen = System.currentTimeMillis()
             val step = t - lastT
             val listened = if (lastT >= 0 && !paused && step in 1..12) step else 0
             if (t > 0) QuranListen.progress(ytId, t, dur, listened)
@@ -286,9 +299,32 @@ private fun QuranPlayer(ytId: String, onChange: (String) -> Unit, onClose: () ->
     }
     LaunchedEffect(web, ytId) {
         val w = web ?: return@LaunchedEffect
-        while (true) { delay(3_000); poll(w) }
+        while (true) {
+            delay(3_000); poll(w)
+            // No answer from the player for 20 s: treat it as stopped.
+            if (System.currentTimeMillis() - lastSeen > 20_000) stt(false)
+        }
     }
-    DisposableEffect(Unit) { onDispose { web?.let { poll(it) }; web?.destroy() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            closed = true
+            stt(false)
+            QuranListen.timerStopped()
+            SimpleTimeTracker.stop(act)
+            web?.let { w ->
+                // Save the place, stop the sound, then close the player.
+                w.evaluateJavascript("(function(){" + pick + "if(!v)return '';var t=Math.floor(v.currentTime);v.pause();return t+','+Math.floor(v.duration||0)+','+location.href;})()") { r ->
+                    val p = r?.trim('"')?.split(',', limit = 3)
+                    val t = p?.getOrNull(0)?.toIntOrNull()
+                    if (t != null && t > 0 && p.getOrNull(2).orEmpty().contains(ytId) && !ended)
+                        QuranListen.progress(ytId, t, p.getOrNull(1)?.toIntOrNull() ?: 0, 0)
+                    runCatching { w.destroy() }
+                }
+                w.onPause()
+                w.postDelayed({ runCatching { w.destroy() } }, 2_000)
+            }
+        }
+    }
 
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,

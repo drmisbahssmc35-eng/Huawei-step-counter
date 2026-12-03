@@ -39,6 +39,8 @@ data class QuranData(
     val lastId: String? = null,
     val syncedAt: Long = 0,
     val dailyTargetS: Int = 1800,
+    /** Simple Time Tracker activity the player started and has not stopped yet. */
+    val timerName: String? = null,
 )
 
 /**
@@ -77,6 +79,18 @@ object QuranListen {
         if (last != null && !last.completed) return last
         val after = if (last != null) list.dropWhile { it.ytId != last.ytId }.drop(1) else list
         return after.firstOrNull { !it.completed } ?: list.firstOrNull { !it.completed } ?: list.firstOrNull()
+    }
+
+    fun timerStarted(name: String) = update { it.copy(timerName = name) }
+    fun timerStopped() { if (_data.value.timerName != null) update { it.copy(timerName = null) } }
+
+    /** Stops the Simple Time Tracker activity if a player started it and was closed without stopping it. */
+    fun stopLeftoverTimer() {
+        if (!::file.isInitialized) return
+        val name = _data.value.timerName ?: return
+        val a = SimpleTimeTracker.cache.value.activities.firstOrNull { it.name == name } ?: SttActivity(-7L, name)
+        runCatching { SimpleTimeTracker.stop(a) }
+        timerStopped()
     }
 
     fun next(ytId: String): QVideo? {
@@ -120,13 +134,14 @@ object QuranListen {
 
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
-    private fun http(url: String, body: String? = null): String {
+    private fun http(url: String, body: String? = null, headers: Map<String, String> = emptyMap()): String {
         val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
         try {
             c.connectTimeout = 15_000; c.readTimeout = 25_000
             c.setRequestProperty("User-Agent", UA)
             c.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
             c.setRequestProperty("Cookie", "CONSENT=YES+1")
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             if (body != null) {
                 c.requestMethod = "POST"; c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
@@ -149,7 +164,7 @@ object QuranListen {
     private val clockRx = Regex("\"(?:text|content|simpleText)\":\"(\\d{1,2}(?::\\d{2}){1,2})\"")
 
     /** Finds the playlist's videos in YouTube's page data: the classic list items and the newer "lockup" items. */
-    private fun collect(root: JsonElement, items: MutableList<Item>, tokens: MutableList<String>) {
+    private fun collect(root: JsonElement, items: MutableList<Item>, tokens: MutableList<String>, panelOnly: Boolean = false) {
         fun add(id: String?, title: String, len: Int) {
             if (id == null || id.length != 11) return
             val i = items.indexOfFirst { it.id == id }
@@ -159,9 +174,9 @@ object QuranListen {
         fun walk(e: JsonElement) {
             when (e) {
                 is JsonObject -> {
-                    val v = (e["playlistVideoRenderer"] ?: e["playlistPanelVideoRenderer"]) as? JsonObject
-                    val lock = e["lockupViewModel"] as? JsonObject
-                    val cont = e["continuationItemRenderer"] as? JsonObject
+                    val v = (if (panelOnly) e["playlistPanelVideoRenderer"] else e["playlistVideoRenderer"] ?: e["playlistPanelVideoRenderer"]) as? JsonObject
+                    val lock = if (panelOnly) null else e["lockupViewModel"] as? JsonObject
+                    val cont = if (panelOnly) null else e["continuationItemRenderer"] as? JsonObject
                     when {
                         v != null -> {
                             val len = v["lengthSeconds"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
@@ -177,7 +192,11 @@ object QuranListen {
                                 add(lock["contentId"]?.jsonPrimitive?.contentOrNull, text(meta?.get("title")), len)
                             }
                         }
-                        cont != null -> Regex("\"token\":\"([^\"]+)\"").find(cont.toString())?.groupValues?.get(1)?.let { tokens += it }
+                        cont != null -> {
+                            val raw = cont.toString()
+                            (Regex("\"continuationCommand\":\\{\"token\":\"([^\"]+)\"").find(raw) ?: Regex("\"token\":\"([^\"]+)\"").find(raw))
+                                ?.groupValues?.get(1)?.let { if (it !in tokens) tokens += it }
+                        }
                         else -> e.values.forEach { walk(it) }
                     }
                 }
@@ -208,12 +227,33 @@ object QuranListen {
         collect(json.parseToJsonElement(page.substring(start, end)), items, tokens)
         val ver = Regex("\"INNERTUBE_CLIENT_VERSION\":\"([^\"]+)\"").find(page)?.groupValues?.get(1) ?: "2.20241201.00.00"
         val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(page)?.groupValues?.get(1)
+        val visitor = Regex("\"VISITOR_DATA\":\"([^\"]+)\"").find(page)?.groupValues?.get(1)
+        val heads = buildMap {
+            put("X-YouTube-Client-Name", "1"); put("X-YouTube-Client-Version", ver)
+            put("Origin", "https://www.youtube.com"); put("Referer", "https://www.youtube.com/playlist?list=$PLAYLIST_ID")
+            visitor?.let { put("X-Goog-Visitor-Id", it) }
+        }
+        // "Load more": YouTube gives 100 videos per page.
         var guard = 0
         while (tokens.isNotEmpty() && guard++ < 30) {
             val tok = tokens.removeAt(0)
-            val body = """{"context":{"client":{"clientName":"WEB","clientVersion":"$ver","hl":"en"}},"continuation":"$tok"}"""
-            val res = runCatching { http("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false" + (key?.let { "&key=$it" } ?: ""), body) }.getOrNull() ?: break
-            collect(json.parseToJsonElement(res), items, tokens)
+            val client = """{"clientName":"WEB","clientVersion":"$ver","hl":"en"""" + (visitor?.let { ""","visitorData":"$it"""" } ?: "") + "}"
+            val body = """{"context":{"client":$client},"continuation":"$tok"}"""
+            val res = runCatching { http("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false" + (key?.let { "&key=$it" } ?: ""), body, heads) }.getOrNull()
+                ?: runCatching { http("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", body, heads) }.getOrNull()
+                ?: continue
+            runCatching { collect(json.parseToJsonElement(res), items, tokens) }
+        }
+        // Still short (or "load more" refused): the watch page of the last video shows the playlist around it.
+        var rounds = 0
+        while (items.isNotEmpty() && rounds++ < 6) {
+            val before = items.size
+            val last = items.last().id
+            val w = runCatching { http("https://www.youtube.com/watch?v=$last&list=$PLAYLIST_ID&hl=en") }.getOrNull() ?: break
+            val st = w.indexOf("ytInitialData = ").takeIf { it >= 0 }?.plus(16) ?: break
+            val en = w.indexOf(";</script>", st).takeIf { it > st } ?: break
+            runCatching { collect(json.parseToJsonElement(w.substring(st, en)), items, mutableListOf(), panelOnly = true) }
+            if (items.size == before) break
         }
         if (items.isEmpty()) {
             // Page in an unknown layout: take the video ids in page order, titles from the RSS feed.
