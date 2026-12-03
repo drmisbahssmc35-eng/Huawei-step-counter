@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -86,6 +87,7 @@ fun HomeScreen(
     onOpenOrtho: () -> Unit,
     onOpenReading: () -> Unit,
     onOpenZikir: () -> Unit,
+    onOpenQuran: () -> Unit = {},
     onOpenArthro: () -> Unit,
     onOpenPpt: () -> Unit,
     onOpenOt: () -> Unit,
@@ -153,6 +155,7 @@ fun HomeScreen(
             LinkCard(Icons.Filled.Quiz, Brand.green, "Orthopaedic Genius", "AI ortho MCQ exams · daily goal, streaks, ranks", onOpenOrtho)
             LinkCard(Icons.AutoMirrored.Filled.MenuBook, Brand.blue, "Reading Tracker", "Read PDF books · stamp date & time · pages per day", onOpenReading)
             LinkCard(Icons.Filled.Fingerprint, Brand.green, "Zikir Tracker", "Tasbih counter · hourly to yearly progress", onOpenZikir)
+            LinkCard(Icons.Filled.Headphones, Brand.green, "Listening Quran", "Continue where you stopped · daily listening analytics", onOpenQuran)
             LinkCard(Icons.Filled.MedicalServices, Brand.blue, "Arthroscopy Master", "30-day knee arthroscopy course (Bengali)", onOpenArthro)
             LinkCard(Icons.Filled.AccountTree, Brand.purple, "Project Progress Tracker", "Projects › tasks › 3 sub-levels · live time bars", onOpenPpt)
             LinkCard(Icons.Filled.LocalHospital, Brand.coral, "Operation Theatre Logbook", "OT timer · case log · prepare for OT", onOpenOt)

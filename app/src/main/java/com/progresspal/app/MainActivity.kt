@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.data.OrthoCloud.init(applicationContext)
         com.progresspal.app.reading.ReadingGraph.init(applicationContext)
         com.progresspal.app.data.Zikir.init(applicationContext)
+        com.progresspal.app.data.QuranListen.init(applicationContext)
         com.progresspal.app.money.cards.CreditCards.init(applicationContext)
         com.progresspal.app.data.Analysis.init(applicationContext)
         if (savedInstanceState == null) handleAuth(intent)
@@ -160,6 +161,7 @@ fun App() {
                 onOpenOrtho = { nav.navigate("ortho") },
                 onOpenReading = { nav.navigate("reading") },
                 onOpenZikir = { nav.navigate("zikir") },
+                onOpenQuran = { nav.navigate("quran") },
                 onOpenArthro = { nav.navigate("arthro") },
                 onOpenPpt = { nav.navigate("ppt") },
                 onOpenOt = { nav.navigate("otlog") },
@@ -190,6 +192,7 @@ fun App() {
         ) { e -> com.progresspal.app.ppt.PptScreen(back, e.arguments?.getLong("open") ?: -1L) }
         composable("arthro") { com.progresspal.app.ui.screens.ArthroscopyScreen(back) }
         composable("zikir") { com.progresspal.app.ui.screens.ZikirScreen(back) }
+        composable("quran") { com.progresspal.app.ui.screens.QuranScreen(back) }
         composable("reading") { com.progresspal.app.reading.ReadingTrackerScreen(back) }
         composable("ortho") { com.progresspal.app.ui.screens.OrthoGeniusScreen(back) }
         composable("watch") { com.progresspal.app.ui.screens.WatchTrackerScreen(back) }

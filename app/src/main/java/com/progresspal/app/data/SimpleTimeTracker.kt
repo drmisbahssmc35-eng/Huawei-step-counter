@@ -442,6 +442,14 @@ object SimpleTimeTracker {
         scope.launch { delay(900); sync(days = 1) }
     }
 
+    /** Stop [a] in Simple Time Tracker by name, even if Progress Pal hasn't seen it running yet. */
+    fun stop(a: SttActivity) {
+        appContext.sendBroadcast(command(STOP).putExtra("extra_activity_name", a.name))
+        val c = _cache.value
+        save(c.copy(running = c.running.filterNot { it.id == a.id }))
+        scope.launch { delay(900); sync(days = 1) }
+    }
+
     /** Tile tap: stop if running, otherwise start (switching if switch mode is on). */
     fun tap(a: SttActivity) = if (isRunning(a.id)) toggle(a) else start(a)
 
