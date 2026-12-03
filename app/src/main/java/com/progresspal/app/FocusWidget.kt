@@ -146,6 +146,7 @@ class FocusWidget : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ))
                 if (scrollToNow && mode == "timeline") setScrollPosition(R.id.focus_list, LocalTime.now().hour / 3)
+                WidgetFabs.apply(context, this, 700_000 + id * 10)
             }
             manager.updateAppWidget(id, views)
         }
