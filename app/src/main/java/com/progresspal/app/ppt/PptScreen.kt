@@ -101,7 +101,7 @@ private val DarkColors = darkColorScheme(
 
 /** Project Progress Tracker inside Progress Pal. */
 @Composable
-fun PptScreen(onBack: () -> Unit) {
+fun PptScreen(onBack: () -> Unit, openId: Long = -1L) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("ppt_settings", android.content.Context.MODE_PRIVATE) }
     val systemDark = isSystemInDarkTheme()
@@ -114,6 +114,7 @@ fun PptScreen(onBack: () -> Unit) {
                     dark = dark,
                     onToggleTheme = { dark = !dark; prefs.edit().putBoolean("dark", dark).apply() },
                     onExit = onBack,
+                    openId = openId,
                 )
             }
         }
@@ -122,10 +123,18 @@ fun PptScreen(onBack: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = viewModel(), onExit: () -> Unit = {}) {
+fun TrackerApp(dark: Boolean, onToggleTheme: () -> Unit, vm: TrackerViewModel = viewModel(), onExit: () -> Unit = {}, openId: Long = -1L) {
     val nodes by vm.nodes.collectAsState()
     val path by vm.path.collectAsState()
     val tree = remember(nodes) { Tree(nodes) }
+    // Opened from the widget: go straight into that project.
+    var openedFromWidget by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openId, nodes) {
+        if (!openedFromWidget && openId > 0 && tree.byId[openId] != null) {
+            while (vm.path.value.isNotEmpty()) vm.back()
+            vm.open(openId); openedFromWidget = true
+        }
+    }
 
     // Ticks every second so all time bars and countdowns stay live.
     val now by produceState(System.currentTimeMillis()) {

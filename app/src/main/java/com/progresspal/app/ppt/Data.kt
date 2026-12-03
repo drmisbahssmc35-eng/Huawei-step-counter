@@ -151,6 +151,9 @@ private class Db(context: Context) : SQLiteOpenHelper(context, "ppt_tracker.db",
     }
 }
 
+/** All tracker items, read straight from the database (for the home-screen widget). */
+fun loadPptNodes(context: Context): List<Node> = Db(context.applicationContext).let { db -> try { db.all() } finally { db.close() } }
+
 class TrackerViewModel(app: Application) : AndroidViewModel(app) {
     private val db = Db(app)
 
@@ -167,6 +170,7 @@ class TrackerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refresh() {
         _nodes.value = db.all()
+        com.progresspal.app.PptWidget.refresh(getApplication())
     }
 
     fun open(id: Long) {

@@ -184,7 +184,10 @@ fun App() {
         }
         composable("bnanalysis") { com.progresspal.app.ui.screens.BnAnalysisScreen(back) }
         composable("otlog") { com.progresspal.app.ui.screens.OtLogbookScreen(back) }
-        composable("ppt") { com.progresspal.app.ppt.PptScreen(back) }
+        composable(
+            "ppt?open={open}",
+            arguments = listOf(androidx.navigation.navArgument("open") { type = androidx.navigation.NavType.LongType; defaultValue = -1L }),
+        ) { e -> com.progresspal.app.ppt.PptScreen(back, e.arguments?.getLong("open") ?: -1L) }
         composable("arthro") { com.progresspal.app.ui.screens.ArthroscopyScreen(back) }
         composable("zikir") { com.progresspal.app.ui.screens.ZikirScreen(back) }
         composable("reading") { com.progresspal.app.reading.ReadingTrackerScreen(back) }

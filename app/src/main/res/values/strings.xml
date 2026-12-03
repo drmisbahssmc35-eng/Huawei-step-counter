@@ -4,4 +4,5 @@
     <string name="widget_focus_description">3-hour timeline you can scroll, today\'s tasks and project progress</string>
     <string name="widget_score_description">Productivity, plan and implement scores, salat beads with missed count, day and task progress and the running timer</string>
     <string name="widget_description">Salat streak as a string of beads, plus today\'s tasks and day progress</string>
+    <string name="widget_ppt_description">Project Progress Tracker: every project with its chevron progress and time bars; tap one to open it</string>
 </resources>
