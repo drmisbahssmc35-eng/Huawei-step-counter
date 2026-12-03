@@ -146,20 +146,40 @@ object QuranListen {
 
     private data class Item(val id: String, val title: String, val len: Int)
 
+    private val clockRx = Regex("\"(?:text|content|simpleText)\":\"(\\d{1,2}(?::\\d{2}){1,2})\"")
+
+    /** Finds the playlist's videos in YouTube's page data: the classic list items and the newer "lockup" items. */
     private fun collect(root: JsonElement, items: MutableList<Item>, tokens: MutableList<String>) {
+        fun add(id: String?, title: String, len: Int) {
+            if (id == null || id.length != 11) return
+            val i = items.indexOfFirst { it.id == id }
+            if (i < 0) items += Item(id, title, len)
+            else if (items[i].title.isBlank() && title.isNotBlank()) items[i] = Item(id, title, if (len > 0) len else items[i].len)
+        }
         fun walk(e: JsonElement) {
             when (e) {
                 is JsonObject -> {
-                    val v = e["playlistVideoRenderer"] as? JsonObject
-                    val cont = (e["continuationItemRenderer"] as? JsonObject)
-                    if (v != null) {
-                        val id = v["videoId"]?.jsonPrimitive?.contentOrNull
-                        val len = v["lengthSeconds"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-                            ?: WatchTracker.parseClock(text(v["lengthText"]))
-                        if (id != null && items.none { it.id == id }) items += Item(id, text(v["title"]), len)
-                    } else if (cont != null) {
-                        Regex("\"token\":\"([^\"]+)\"").find(cont.toString())?.groupValues?.get(1)?.let { tokens += it }
-                    } else e.values.forEach { walk(it) }
+                    val v = (e["playlistVideoRenderer"] ?: e["playlistPanelVideoRenderer"]) as? JsonObject
+                    val lock = e["lockupViewModel"] as? JsonObject
+                    val cont = e["continuationItemRenderer"] as? JsonObject
+                    when {
+                        v != null -> {
+                            val len = v["lengthSeconds"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                                ?: WatchTracker.parseClock(text(v["lengthText"]))
+                            add(v["videoId"]?.jsonPrimitive?.contentOrNull, text(v["title"]), len)
+                        }
+                        lock != null -> {
+                            val type = lock["contentType"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                            if (type.isEmpty() || type.contains("VIDEO")) {
+                                val meta = ((lock["metadata"] as? JsonObject)?.get("lockupMetadataViewModel") as? JsonObject)
+                                val raw = lock.toString()
+                                val len = clockRx.find(raw)?.groupValues?.get(1)?.let { WatchTracker.parseClock(it) } ?: 0
+                                add(lock["contentId"]?.jsonPrimitive?.contentOrNull, text(meta?.get("title")), len)
+                            }
+                        }
+                        cont != null -> Regex("\"token\":\"([^\"]+)\"").find(cont.toString())?.groupValues?.get(1)?.let { tokens += it }
+                        else -> e.values.forEach { walk(it) }
+                    }
                 }
                 is JsonArray -> e.forEach { walk(it) }
                 else -> {}
@@ -167,6 +187,15 @@ object QuranListen {
         }
         walk(root)
     }
+
+    /** Last resort: the playlist's RSS feed (newest 15 videos, but with titles). */
+    private fun rss(): List<Item> = runCatching {
+        val x = http("https://www.youtube.com/feeds/videos.xml?playlist_id=$PLAYLIST_ID")
+        Regex("<entry>.*?<yt:videoId>([^<]+)</yt:videoId>.*?<title>([^<]*)</title>", RegexOption.DOT_MATCHES_ALL)
+            .findAll(x).map { Item(it.groupValues[1], unescape(it.groupValues[2]), 0) }.toList()
+    }.getOrDefault(emptyList())
+
+    private fun unescape(s: String) = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
 
     /** Reads the playlist and adds new videos (keeps saved places). Returns how many videos it has. */
     suspend fun sync(): Int = withContext(Dispatchers.IO) {
@@ -186,7 +215,15 @@ object QuranListen {
             val res = runCatching { http("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false" + (key?.let { "&key=$it" } ?: ""), body) }.getOrNull() ?: break
             collect(json.parseToJsonElement(res), items, tokens)
         }
-        if (items.isEmpty()) throw java.io.IOException("The playlist looks empty")
+        if (items.isEmpty()) {
+            // Page in an unknown layout: take the video ids in page order, titles from the RSS feed.
+            val feed = rss().associate { it.id to it.title }
+            Regex("\"(?:videoId|contentId)\":\"([\\w-]{11})\"").findAll(page).map { it.groupValues[1] }.distinct()
+                .forEach { id -> items += Item(id, feed[id].orEmpty(), 0) }
+            if (items.isEmpty()) rss().reversed().forEach { items += it }
+            items.forEachIndexed { i, it -> if (it.title.isBlank()) items[i] = it.copy(title = "Video ${i + 1}") }
+        }
+        if (items.isEmpty()) throw java.io.IOException("The playlist looks empty (${page.length / 1024} KB page)")
         update { d ->
             val old = d.videos.associateBy { it.ytId }
             val merged = items.mapIndexed { i, it ->
