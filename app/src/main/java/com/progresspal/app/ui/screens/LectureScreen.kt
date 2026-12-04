@@ -231,12 +231,18 @@ private fun Library(d: LectureData, onPlay: (String) -> Unit, onAdd: () -> Unit)
             }
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Chip("All · ${d.videos.size}", LAccent, sel == null) { sel = null } }
-                items(d.playlists, key = { it.id }) { p ->
-                    Chip("${p.name} · ${d.videos.count { it.playlistId == p.id }}", Color(p.color), sel == p.id) { sel = p.id }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PlaylistButton("All lectures", d.videos.size, d.buckets.sumOf { it.seconds }, LAccent, sel == null) { sel = null }
+                d.playlists.forEach { p ->
+                    PlaylistButton(
+                        p.name, d.videos.count { it.playlistId == p.id },
+                        d.buckets.filter { it.playlistId == p.id }.sumOf { it.seconds }, Color(p.color), sel == p.id,
+                    ) { sel = if (sel == p.id) null else p.id }
                 }
-                item { Chip("＋ New playlist", Pal.c.mutedForeground, false) { newList = true } }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { newList = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { Text("＋  New playlist", color = LAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
             }
         }
         sel?.let { id ->
@@ -329,6 +335,25 @@ private fun Library(d: LectureData, onPlay: (String) -> Unit, onAdd: () -> Unit)
             confirmButton = { TextButton(onClick = { Lectures.renamePlaylist(id, name); Lectures.setColor(id, color); editList = null }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editList = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/** One playlist as a full-width button: colour, name, number of lectures and time watched. */
+@Composable
+private fun PlaylistButton(name: String, count: Int, seconds: Int, color: Color, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (selected) color.copy(alpha = .18f) else Pal.c.card)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(4.dp).height(28.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, color = Pal.c.foreground, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("$count lecture" + (if (count == 1) "" else "s") + " · ${dur(seconds)} watched", color = Pal.c.mutedForeground, fontSize = 11.sp)
+        }
+        Text(if (selected) "✓" else "›", color = if (selected) color else Pal.c.mutedForeground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 
