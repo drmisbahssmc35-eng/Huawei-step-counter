@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.data.Zikir.init(applicationContext)
         com.progresspal.app.data.QuranListen.init(applicationContext)
         if (savedInstanceState == null) com.progresspal.app.data.QuranListen.stopLeftoverTimer()
+        com.progresspal.app.data.Lectures.init(applicationContext)
+        if (savedInstanceState == null) com.progresspal.app.data.Lectures.stopLeftoverTimer()
         com.progresspal.app.money.cards.CreditCards.init(applicationContext)
         com.progresspal.app.data.Analysis.init(applicationContext)
         if (savedInstanceState == null) handleAuth(intent)
@@ -110,6 +112,15 @@ class MainActivity : ComponentActivity() {
                 intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM)
             else -> null
+        }
+        // A YouTube link shared to Progress Pal (YouTube app → Share) goes to Islamic Lectures.
+        if (intent?.action == android.content.Intent.ACTION_SEND && intent.type == "text/plain") {
+            val txt = intent.getStringExtra(android.content.Intent.EXTRA_TEXT).orEmpty()
+            if (com.progresspal.app.data.Lectures.ids(txt).isNotEmpty() || com.progresspal.app.data.Lectures.listId(txt) != null) {
+                com.progresspal.app.data.Lectures.pendingShare.value = txt
+                pendingRoute.value = "lectures"
+                return
+            }
         }
         if (pdf != null) {
             com.progresspal.app.reading.ReadingGraph.incoming.value = pdf
@@ -163,6 +174,7 @@ fun App() {
                 onOpenReading = { nav.navigate("reading") },
                 onOpenZikir = { nav.navigate("zikir") },
                 onOpenQuran = { nav.navigate("quran") },
+                onOpenLectures = { nav.navigate("lectures") },
                 onOpenArthro = { nav.navigate("arthro") },
                 onOpenPpt = { nav.navigate("ppt") },
                 onOpenOt = { nav.navigate("otlog") },
@@ -194,6 +206,7 @@ fun App() {
         composable("arthro") { com.progresspal.app.ui.screens.ArthroscopyScreen(back) }
         composable("zikir") { com.progresspal.app.ui.screens.ZikirScreen(back) }
         composable("quran") { com.progresspal.app.ui.screens.QuranScreen(back) }
+        composable("lectures") { com.progresspal.app.ui.screens.LectureScreen(back) }
         composable("reading") { com.progresspal.app.reading.ReadingTrackerScreen(back) }
         composable("ortho") { com.progresspal.app.ui.screens.OrthoGeniusScreen(back) }
         composable("watch") { com.progresspal.app.ui.screens.WatchTrackerScreen(back) }

@@ -16,6 +16,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.time.LocalDate
 
+/** A video found in a YouTube playlist: id, title, length in seconds (0 if unknown). */
+data class YtItem(val id: String, val title: String, val len: Int)
+
 /** One video of the Quran playlist, with where listening stopped. */
 @Serializable
 data class QVideo(
@@ -159,17 +162,16 @@ object QuranListen {
         return (o["runs"] as? JsonArray)?.joinToString("") { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull.orEmpty() }.orEmpty()
     }
 
-    private data class Item(val id: String, val title: String, val len: Int)
 
     private val clockRx = Regex("\"(?:text|content|simpleText)\":\"(\\d{1,2}(?::\\d{2}){1,2})\"")
 
     /** Finds the playlist's videos in YouTube's page data: the classic list items and the newer "lockup" items. */
-    private fun collect(root: JsonElement, items: MutableList<Item>, tokens: MutableList<String>, panelOnly: Boolean = false) {
+    private fun collect(root: JsonElement, items: MutableList<YtItem>, tokens: MutableList<String>, panelOnly: Boolean = false) {
         fun add(id: String?, title: String, len: Int) {
             if (id == null || id.length != 11) return
             val i = items.indexOfFirst { it.id == id }
-            if (i < 0) items += Item(id, title, len)
-            else if (items[i].title.isBlank() && title.isNotBlank()) items[i] = Item(id, title, if (len > 0) len else items[i].len)
+            if (i < 0) items += YtItem(id, title, len)
+            else if (items[i].title.isBlank() && title.isNotBlank()) items[i] = YtItem(id, title, if (len > 0) len else items[i].len)
         }
         fun walk(e: JsonElement) {
             when (e) {
@@ -208,29 +210,29 @@ object QuranListen {
     }
 
     /** Last resort: the playlist's RSS feed (newest 15 videos, but with titles). */
-    private fun rss(): List<Item> = runCatching {
-        val x = http("https://www.youtube.com/feeds/videos.xml?playlist_id=$PLAYLIST_ID")
+    private fun rss(listId: String): List<YtItem> = runCatching {
+        val x = http("https://www.youtube.com/feeds/videos.xml?playlist_id=$listId")
         Regex("<entry>.*?<yt:videoId>([^<]+)</yt:videoId>.*?<title>([^<]*)</title>", RegexOption.DOT_MATCHES_ALL)
-            .findAll(x).map { Item(it.groupValues[1], unescape(it.groupValues[2]), 0) }.toList()
+            .findAll(x).map { YtItem(it.groupValues[1], unescape(it.groupValues[2]), 0) }.toList()
     }.getOrDefault(emptyList())
 
     private fun unescape(s: String) = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
 
-    /** Reads the playlist and adds new videos (keeps saved places). Returns how many videos it has. */
-    suspend fun sync(): Int = withContext(Dispatchers.IO) {
-        val page = http("https://www.youtube.com/playlist?list=$PLAYLIST_ID&hl=en")
+    /** Reads all videos of the public YouTube playlist [listId] (no API key needed). */
+    suspend fun fetchPlaylist(listId: String): List<YtItem> = withContext(Dispatchers.IO) {
+        val page = http("https://www.youtube.com/playlist?list=$listId&hl=en")
         val start = page.indexOf("ytInitialData = ").takeIf { it >= 0 }?.plus(16)
             ?: page.indexOf("ytInitialData\"] = ").takeIf { it >= 0 }?.plus(18)
             ?: throw java.io.IOException("Couldn't read the playlist")
         val end = page.indexOf(";</script>", start)
-        val items = mutableListOf<Item>(); val tokens = mutableListOf<String>()
+        val items = mutableListOf<YtItem>(); val tokens = mutableListOf<String>()
         collect(json.parseToJsonElement(page.substring(start, end)), items, tokens)
         val ver = Regex("\"INNERTUBE_CLIENT_VERSION\":\"([^\"]+)\"").find(page)?.groupValues?.get(1) ?: "2.20241201.00.00"
         val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(page)?.groupValues?.get(1)
         val visitor = Regex("\"VISITOR_DATA\":\"([^\"]+)\"").find(page)?.groupValues?.get(1)
         val heads = buildMap {
             put("X-YouTube-Client-Name", "1"); put("X-YouTube-Client-Version", ver)
-            put("Origin", "https://www.youtube.com"); put("Referer", "https://www.youtube.com/playlist?list=$PLAYLIST_ID")
+            put("Origin", "https://www.youtube.com"); put("Referer", "https://www.youtube.com/playlist?list=$listId")
             visitor?.let { put("X-Goog-Visitor-Id", it) }
         }
         // "Load more": YouTube gives 100 videos per page.
@@ -249,7 +251,7 @@ object QuranListen {
         while (items.isNotEmpty() && rounds++ < 6) {
             val before = items.size
             val last = items.last().id
-            val w = runCatching { http("https://www.youtube.com/watch?v=$last&list=$PLAYLIST_ID&hl=en") }.getOrNull() ?: break
+            val w = runCatching { http("https://www.youtube.com/watch?v=$last&list=$listId&hl=en") }.getOrNull() ?: break
             val st = w.indexOf("ytInitialData = ").takeIf { it >= 0 }?.plus(16) ?: break
             val en = w.indexOf(";</script>", st).takeIf { it > st } ?: break
             runCatching { collect(json.parseToJsonElement(w.substring(st, en)), items, mutableListOf(), panelOnly = true) }
@@ -257,13 +259,27 @@ object QuranListen {
         }
         if (items.isEmpty()) {
             // Page in an unknown layout: take the video ids in page order, titles from the RSS feed.
-            val feed = rss().associate { it.id to it.title }
+            val feed = rss(listId).associate { it.id to it.title }
             Regex("\"(?:videoId|contentId)\":\"([\\w-]{11})\"").findAll(page).map { it.groupValues[1] }.distinct()
-                .forEach { id -> items += Item(id, feed[id].orEmpty(), 0) }
-            if (items.isEmpty()) rss().reversed().forEach { items += it }
+                .forEach { id -> items += YtItem(id, feed[id].orEmpty(), 0) }
+            if (items.isEmpty()) rss(listId).reversed().forEach { items += it }
             items.forEachIndexed { i, it -> if (it.title.isBlank()) items[i] = it.copy(title = "Video ${i + 1}") }
         }
         if (items.isEmpty()) throw java.io.IOException("The playlist looks empty (${page.length / 1024} KB page)")
+        items.toList()
+    }
+
+    /** Title of one YouTube video (YouTube's oEmbed, no key). */
+    suspend fun videoTitle(id: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val r = http("https://www.youtube.com/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D$id&format=json")
+            (json.parseToJsonElement(r) as JsonObject)["title"]?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+    }
+
+    /** Reads the playlist and adds new videos (keeps saved places). Returns how many videos it has. */
+    suspend fun sync(): Int = withContext(Dispatchers.IO) {
+        val items = fetchPlaylist(PLAYLIST_ID)
         update { d ->
             val old = d.videos.associateBy { it.ytId }
             val merged = items.mapIndexed { i, it ->

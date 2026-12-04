@@ -56,6 +56,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
+            <!-- YouTube app → Share → Progress Pal adds the lecture to Islamic Lectures -->
+            <intent-filter android:label="Add to Islamic Lectures">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <receiver
