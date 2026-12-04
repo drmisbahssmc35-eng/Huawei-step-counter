@@ -472,17 +472,17 @@ private fun AddDialog(d: LectureData, initial: String, onDone: () -> Unit) {
 private enum class LRange(val label: String) { HOUR("Hour"), DAY("Day"), WEEK("Week"), MONTH("Month"), YEAR("Year"), LIFE("Lifetime") }
 
 /** One chart window: its slots, which slot an hour falls in, and its title. */
-private class Window(val title: String, val labels: List<String>, val tips: List<String>, val unit: String, val index: (LocalDateTime) -> Int)
+private class LWindow(val title: String, val labels: List<String>, val tips: List<String>, val unit: String, val index: (LocalDateTime) -> Int)
 
 private val dm = DateTimeFormatter.ofPattern("d MMM")
 private val dmy = DateTimeFormatter.ofPattern("d MMM yyyy")
 
-private fun window(r: LRange, offset: Int): Window {
+private fun window(r: LRange, offset: Int): LWindow {
     val now = LocalDate.now()
     return when (r) {
         LRange.HOUR -> {
             val day = now.minusDays(offset.toLong())
-            Window(
+            LWindow(
                 if (offset == 0) "Today · ${day.format(dm)}" else if (offset == 1) "Yesterday · ${day.format(dm)}" else day.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")),
                 (0..23).map { if (it % 3 == 0) "%02d".format(it) else "" },
                 (0..23).map { "%02d:00–%02d:00".format(it, (it + 1) % 24) }, "hour",
@@ -491,7 +491,7 @@ private fun window(r: LRange, offset: Int): Window {
         LRange.DAY -> {
             val end = now.minusDays(30L * offset); val start = end.minusDays(29)
             val days = (0..29).map { start.plusDays(it.toLong()) }
-            Window(
+            LWindow(
                 "${start.format(dm)} – ${end.format(dmy)}",
                 days.mapIndexed { i, x -> if (i % 5 == 4 || i == 0) "${x.dayOfMonth}/${x.monthValue}" else "" },
                 days.map { it.format(DateTimeFormatter.ofPattern("EEE, d MMM")) }, "day",
@@ -501,7 +501,7 @@ private fun window(r: LRange, offset: Int): Window {
             val endW = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.SATURDAY)).minusWeeks(12L * offset)
             val startW = endW.minusWeeks(11)
             val weeks = (0..11).map { startW.plusWeeks(it.toLong()) }
-            Window(
+            LWindow(
                 "${startW.format(dm)} – ${endW.plusDays(6).format(dmy)}",
                 weeks.mapIndexed { i, x -> if (i % 2 == 0) "${x.dayOfMonth}/${x.monthValue}" else "" },
                 weeks.map { "Week of ${it.format(dm)}" }, "week",
@@ -510,7 +510,7 @@ private fun window(r: LRange, offset: Int): Window {
         LRange.MONTH -> {
             val endM = now.withDayOfMonth(1).minusMonths(12L * offset); val startM = endM.minusMonths(11)
             val months = (0..11).map { startM.plusMonths(it.toLong()) }
-            Window(
+            LWindow(
                 "${startM.format(DateTimeFormatter.ofPattern("MMM yyyy"))} – ${endM.format(DateTimeFormatter.ofPattern("MMM yyyy"))}",
                 months.map { it.format(DateTimeFormatter.ofPattern("MMM")).take(3) },
                 months.map { it.format(DateTimeFormatter.ofPattern("MMMM yyyy")) }, "month",
@@ -518,12 +518,12 @@ private fun window(r: LRange, offset: Int): Window {
         }
         else -> {
             val endY = now.year - 6 * offset; val startY = endY - 5
-            Window("$startY – $endY", (startY..endY).map { "$it" }, (startY..endY).map { "Year $it" }, "year") { t -> (t.year - startY).takeIf { it in 0..5 } ?: -1 }
+            LWindow("$startY – $endY", (startY..endY).map { "$it" }, (startY..endY).map { "Year $it" }, "year") { t -> (t.year - startY).takeIf { it in 0..5 } ?: -1 }
         }
     }
 }
 
-private fun slotTotals(d: LectureData, w: Window): List<Map<Long, Int>> {
+private fun slotTotals(d: LectureData, w: LWindow): List<Map<Long, Int>> {
     val out = List(w.labels.size) { mutableMapOf<Long, Int>() }
     d.buckets.forEach { b ->
         val t = Lectures.hourOf(b) ?: return@forEach
