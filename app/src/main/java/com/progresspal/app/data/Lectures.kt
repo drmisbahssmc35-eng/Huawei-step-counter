@@ -160,6 +160,34 @@ object Lectures {
         )
     }
 
+    // ───── manual time ─────
+    /** Seconds on [date] for [playlistId]. */
+    fun daySeconds(d: LectureData, date: LocalDate, playlistId: Long) =
+        d.buckets.filter { it.playlistId == playlistId && it.hour.startsWith(date.toString()) }.sumOf { it.seconds }
+
+    /**
+     * Sets the watch time of [playlistId] on [date] to [seconds]. Extra time goes into hour [hour];
+     * less time is taken from the latest hours first.
+     */
+    fun setDay(date: LocalDate, playlistId: Long, seconds: Int, hour: Int) = update { d ->
+        val day = date.toString()
+        val mine = d.buckets.filter { it.playlistId == playlistId && it.hour.startsWith(day) }.sortedBy { it.hour }
+        val others = d.buckets - mine.toSet()
+        val now = mine.sumOf { it.seconds }
+        val want = seconds.coerceAtLeast(0)
+        val result = if (want >= now) {
+            val key = day + "T%02d".format(hour.coerceIn(0, 23))
+            val extra = want - now
+            if (extra == 0) mine
+            else if (mine.any { it.hour == key }) mine.map { if (it.hour == key) it.copy(seconds = it.seconds + extra) else it }
+            else mine + LBucket(key, playlistId, extra)
+        } else {
+            var cut = now - want
+            mine.reversed().map { b -> val c = minOf(cut, b.seconds); cut -= c; b.copy(seconds = b.seconds - c) }.filter { it.seconds > 0 }.reversed()
+        }
+        d.copy(buckets = others + result)
+    }
+
     // ───── timer (Simple Time Tracker) ─────
     fun timerStarted(name: String) = update { it.copy(timerName = name) }
     fun timerStopped() { if (_data.value.timerName != null) update { it.copy(timerName = null) } }

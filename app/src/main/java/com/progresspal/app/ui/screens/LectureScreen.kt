@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -400,6 +402,7 @@ private fun LRow(v: LVideo, d: LectureData, showList: Boolean, onPlay: () -> Uni
             Text(
                 when {
                     v.completed -> "Watched"
+                    v.positionS > 0 && v.durationS > 0 -> "▶ ${v.positionS * 100 / v.durationS}% watched · saved at ${clock(v.positionS)}"
                     v.positionS > 0 -> "Saved at ${clock(v.positionS)}"
                     else -> "Not started"
                 },
@@ -563,11 +566,27 @@ private fun LectureAnalytics(d: LectureData) {
     var range by rememberSaveable { mutableStateOf(LRange.DAY) }
     var offset by remember(range) { mutableIntStateOf(0) }
     val colorOf = d.playlists.associate { it.id to Color(it.color) }
+    var editTime by remember { mutableStateOf(false) }
+    if (editTime) EditTimeDialog(d) { editTime = false }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(LRange.values().toList()) { r -> Chip(r.label, LAccent, r == range) { range = r } }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Pal.c.card).clickable { editTime = true }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("✎", fontSize = 18.sp, color = LAccent)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Add / edit watch time", fontWeight = FontWeight.SemiBold, color = Pal.c.foreground, fontSize = 14.sp)
+                    Text("For time watched outside the app, or to correct a day", fontSize = 11.sp, color = Pal.c.mutedForeground)
+                }
+                Text("›", fontSize = 18.sp, color = Pal.c.mutedForeground)
             }
         }
         if (range == LRange.LIFE) {
@@ -623,6 +642,68 @@ private fun LectureAnalytics(d: LectureData) {
         }
     }
 }
+
+/** Type the minutes watched per playlist on any day; saved into the analytics. */
+@Composable
+private fun EditTimeDialog(d: LectureData, onDone: () -> Unit) {
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var hour by remember { mutableStateOf(LocalDateTime.now().hour.toString()) }
+    val fields = remember(date) {
+        androidx.compose.runtime.mutableStateMapOf<Long, String>().apply {
+            d.playlists.forEach { p -> put(p.id, (Lectures.daySeconds(d, date, p.id) / 60).toString()) }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Watch time") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.androidxVerticalScroll()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { date = date.minusDays(1) }) { Text("‹", fontSize = 22.sp, color = LAccent) }
+                    Text(
+                        if (date == LocalDate.now()) "Today · ${date.format(dm)}" else date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")),
+                        Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold,
+                    )
+                    TextButton(onClick = { if (date < LocalDate.now()) date = date.plusDays(1) }, enabled = date < LocalDate.now()) { Text("›", fontSize = 22.sp, color = LAccent) }
+                }
+                Text("Minutes watched on this day, per playlist:", fontSize = 12.sp, color = Pal.c.mutedForeground)
+                d.playlists.forEach { p ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(p.color)))
+                        Spacer(Modifier.width(8.dp))
+                        Text(p.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                        OutlinedTextField(
+                            fields[p.id].orEmpty(), { v -> fields[p.id] = v.filter(Char::isDigit).take(4) },
+                            Modifier.width(96.dp), singleLine = true, suffix = { Text("min") },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Added time counts at hour (0–23)", Modifier.weight(1f), fontSize = 12.sp, color = Pal.c.mutedForeground)
+                    OutlinedTextField(
+                        hour, { v -> hour = v.filter(Char::isDigit).take(2) }, Modifier.width(96.dp), singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val h = hour.toIntOrNull()?.coerceIn(0, 23) ?: 12
+                d.playlists.forEach { p ->
+                    val m = fields[p.id]?.toIntOrNull() ?: return@forEach
+                    if (m != Lectures.daySeconds(d, date, p.id) / 60) Lectures.setDay(date, p.id, m * 60, h)
+                }
+                onDone()
+            }) { Text("Save", color = LAccent, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun Modifier.androidxVerticalScroll(): Modifier = this.verticalScroll(rememberScrollState())
 
 @Composable
 private fun Lifetime(d: LectureData, colorOf: Map<Long, Color>) {
@@ -806,6 +887,7 @@ private fun LecturePlayer(ytId: String, onChange: (String) -> Unit, onClose: () 
     var fullCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var lastT by remember(ytId) { mutableStateOf(-1) }
     var ended by remember(ytId) { mutableStateOf(false) }
+    var resumed by remember(ytId) { mutableStateOf(false) }
     val pick = "var v=document.querySelector('.html5-main-video')||document.querySelector('#movie_player video')||document.querySelector('video');"
     val readJs = "(function(){" + pick + "if(!v)return '';" +
         "return Math.floor(v.currentTime)+','+Math.floor(v.duration||0)+','+(v.ended?1:0)+','+(v.paused?1:0)+','+location.href;})()"
@@ -822,6 +904,16 @@ private fun LecturePlayer(ytId: String, onChange: (String) -> Unit, onClose: () 
             if (!href.contains(ytId)) return@evaluateJavascript // another video was opened on the page
             val paused = parts.getOrNull(3) == "1"
             lastSeen = System.currentTimeMillis()
+            if (!resumed) {
+                val want = Lectures.data.value.videos.firstOrNull { it.ytId == ytId }?.takeIf { !it.completed }?.positionS ?: 0
+                if (want > 5 && t + 5 < want) {
+                    // YouTube ignored the start time: jump to the saved place.
+                    w.evaluateJavascript("(function(){" + pick + "if(v)v.currentTime=$want;})()", null)
+                    resumed = true; lastT = want
+                    return@evaluateJavascript
+                }
+                if (t > 0) resumed = true
+            }
             val step = t - lastT
             val listened = if (lastT >= 0 && !paused && step in 1..12) step else 0
             if (t > 0) Lectures.progress(ytId, t, dur, listened)
