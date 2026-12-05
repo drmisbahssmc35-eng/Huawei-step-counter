@@ -40,6 +40,8 @@ fun LibraryScreen(
     onStatus: (Book, BookStatus) -> Unit,
     onEdit: (Book) -> Unit,
     onDelete: (Book) -> Unit,
+    moveLabel: String? = null,
+    onMove: (Book) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val tabs = listOf(BookStatus.READING, BookStatus.COMPLETED, BookStatus.WISHLIST)
@@ -83,6 +85,8 @@ fun LibraryScreen(
                         onStatus = { onStatus(b, it) },
                         onEdit = { onEdit(b) },
                         onDelete = { onDelete(b) },
+                        moveLabel = moveLabel,
+                        onMove = { onMove(b) },
                     )
                 }
             }

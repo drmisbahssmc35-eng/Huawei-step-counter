@@ -67,19 +67,31 @@ import androidx.compose.ui.unit.dp
 fun ReadingTrackerScreen(onBack: () -> Unit) {
     ReadingTheme {
         val pending by ReadingGraph.incoming.collectAsStateWithLifecycle()
-        App(pending, { ReadingGraph.incoming.value = null }, onBack)
+        App(ReadingGraph.reading, pending, { ReadingGraph.incoming.value = null }, onBack)
+    }
+}
+
+/** Hadith Reading Tracker: the same tracker with its own library, goal and statistics for hadith books. */
+@Composable
+fun HadithTrackerScreen(onBack: () -> Unit) {
+    ReadingTheme {
+        App(ReadingGraph.hadith, null, {}, onBack)
     }
 }
 
 /** Which Simple Time Tracker activity each book is recorded as (book id → activity id). */
 private object BookActivities {
-    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("reading_stt", android.content.Context.MODE_PRIVATE)
-    fun get(ctx: android.content.Context, bookId: Long): Long? = prefs(ctx).getLong("book_$bookId", -1L).takeIf { it >= 0 }
-    fun set(ctx: android.content.Context, bookId: Long, activityId: Long) = prefs(ctx).edit().putLong("book_$bookId", activityId).apply()
+    private fun prefs(ctx: android.content.Context, space: String) =
+        ctx.getSharedPreferences(if (space == "reading") "reading_stt" else "${space}_stt", android.content.Context.MODE_PRIVATE)
+    fun get(ctx: android.content.Context, space: String, bookId: Long): Long? = prefs(ctx, space).getLong("book_$bookId", -1L).takeIf { it >= 0 }
+    fun set(ctx: android.content.Context, space: String, bookId: Long, activityId: Long) = prefs(ctx, space).edit().putLong("book_$bookId", activityId).apply()
 }
 
 /** Default activity for a book: hadith books (Riyad-us-Saliheen, Bukhari, Muslim…) → the Hadith activity; else a reading one. */
-private fun defaultActivity(title: String, acts: List<com.progresspal.app.data.SttActivity>): com.progresspal.app.data.SttActivity? {
+private fun defaultActivity(title: String, acts: List<com.progresspal.app.data.SttActivity>, hadithSpace: Boolean = false): com.progresspal.app.data.SttActivity? {
+    if (hadithSpace) acts.firstOrNull {
+        it.name.contains("hadith", true) || it.name.contains("hadis", true) || it.name.contains("হাদিস") || it.name.contains("হাদীস")
+    }?.let { return it }
     val t = title.lowercase()
     val hadithBook = listOf("riyad", "riyaz", "saliheen", "salihin", "hadith", "hadis", "bukhari", "muslim", "tirmidhi", "tirmizi", "abu dawud", "nasai", "ibn majah", "mishkat")
         .any { it in t }
@@ -94,12 +106,12 @@ private fun defaultActivity(title: String, acts: List<com.progresspal.app.data.S
  * book title as comment, and stops it when the reader closes. A timer it didn't start is left alone.
  */
 @Composable
-private fun ReadingStt(bookId: Long, bookTitle: String?) {
+private fun ReadingStt(space: String, bookId: Long, bookTitle: String?) {
     if (bookTitle == null) return
     val ctx = LocalContext.current
     val acts = remember { SimpleTimeTracker.cache.value.activities }
     var act by remember(bookId) {
-        mutableStateOf(BookActivities.get(ctx, bookId)?.let { id -> acts.firstOrNull { it.id == id } } ?: defaultActivity(bookTitle, acts))
+        mutableStateOf(BookActivities.get(ctx, space, bookId)?.let { id -> acts.firstOrNull { it.id == id } } ?: defaultActivity(bookTitle, acts, space == "hadith"))
     }
     var startedId by remember { mutableStateOf<Long?>(null) }
     var picking by remember { mutableStateOf(false) }
@@ -133,7 +145,7 @@ private fun ReadingStt(bookId: Long, bookTitle: String?) {
     }
     if (picking) com.progresspal.app.ui.screens.ActivityPicker(
         acts, act?.id,
-        onPick = { a -> BookActivities.set(ctx, bookId, a.id); act = a; picking = false },
+        onPick = { a -> BookActivities.set(ctx, space, bookId, a.id); act = a; picking = false },
         onDismiss = { picking = false },
         title = "Record this book as",
     )
@@ -147,8 +159,10 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App(incoming: Uri?, consumeIncoming: () -> Unit, onExit: () -> Unit) {
-    val vm: MainViewModel = viewModel()
+private fun App(space: ReadingSpace, incoming: Uri?, consumeIncoming: () -> Unit, onExit: () -> Unit) {
+    val ctxApp = LocalContext.current.applicationContext as android.app.Application
+    val vm: MainViewModel = viewModel(key = "reading-main-${space.key}", factory = viewModelFactory { initializer { MainViewModel(ctxApp, space) } })
+    val hadithSpace = space.key == "hadith"
     val stats by vm.stats.collectAsStateWithLifecycle()
     val pendingImport by vm.pendingImport.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
@@ -178,7 +192,7 @@ private fun App(incoming: Uri?, consumeIncoming: () -> Unit, onExit: () -> Unit)
         topBar = {
             if (currentTab != null) {
                 CenterAlignedTopAppBar(
-                    title = { Text(currentTab.title, style = MaterialTheme.typography.titleLarge) },
+                    title = { Text(if (currentTab == Tab.Dashboard) space.title else currentTab.title, style = MaterialTheme.typography.titleLarge, maxLines = 1) },
                     navigationIcon = { IconButton(onClick = onExit) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
                     actions = {
                         if (currentTab != Tab.Library) {
@@ -231,6 +245,8 @@ private fun App(incoming: Uri?, consumeIncoming: () -> Unit, onExit: () -> Unit)
                     onStatus = { b, s -> vm.setStatus(b, s) },
                     onEdit = { editing = it },
                     onDelete = { deleting = it },
+                    moveLabel = if (hadithSpace) "Move to Reading Tracker" else "Move to Hadith Tracker",
+                    onMove = { vm.moveToOther(it) },
                 )
             }
             composable(Tab.Stats.route) {
@@ -243,8 +259,8 @@ private fun App(incoming: Uri?, consumeIncoming: () -> Unit, onExit: () -> Unit)
                 val id = entry.arguments?.getLong("id") ?: 0L
                 val app = LocalContext.current.applicationContext as android.app.Application
                 val readerVm: ReaderViewModel = viewModel(
-                    key = "reader-$id",
-                    factory = viewModelFactory { initializer { ReaderViewModel(app, id) } }
+                    key = "reader-${space.key}-$id",
+                    factory = viewModelFactory { initializer { ReaderViewModel(app, id, space) } }
                 )
                 val readingBook by readerVm.book.collectAsStateWithLifecycle()
                 androidx.compose.foundation.layout.Box {
@@ -253,7 +269,7 @@ private fun App(incoming: Uri?, consumeIncoming: () -> Unit, onExit: () -> Unit)
                         onBack = { nav.popBackStack() },
                         onMarkComplete = { readerVm.book.value?.let { vm.setStatus(it, BookStatus.COMPLETED) } },
                     )
-                    ReadingStt(id, readingBook?.title)
+                    ReadingStt(space.key, id, readingBook?.title)
                 }
             }
         }

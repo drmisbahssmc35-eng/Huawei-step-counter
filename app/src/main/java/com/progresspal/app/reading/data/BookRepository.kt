@@ -10,7 +10,7 @@ import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 
-class BookRepository(private val context: Context, private val dao: BookDao) {
+class BookRepository(private val context: Context, private val dao: BookDao, private val dirPrefix: String = "") {
 
     val books = dao.observeAll()
     val dailyCounts = dao.observeDailyCounts()
@@ -18,8 +18,8 @@ class BookRepository(private val context: Context, private val dao: BookDao) {
     fun book(id: Long) = dao.observe(id)
     fun dailyCountsForBook(id: Long) = dao.observeDailyCountsForBook(id)
 
-    private val booksDir get() = File(context.filesDir, "books").apply { mkdirs() }
-    private val coversDir get() = File(context.filesDir, "covers").apply { mkdirs() }
+    private val booksDir get() = File(context.filesDir, dirPrefix + "books").apply { mkdirs() }
+    private val coversDir get() = File(context.filesDir, dirPrefix + "covers").apply { mkdirs() }
 
     fun displayName(uri: Uri): String {
         var name: String? = null
@@ -74,6 +74,18 @@ class BookRepository(private val context: Context, private val dao: BookDao) {
                 else -> book.copy(status = status, completedAt = null)
             }
         )
+    }
+
+    /**
+     * Moves [book] (with its reading history) into [to]. The PDF and cover files stay where they are.
+     * Returns the book's id in the other tracker.
+     */
+    suspend fun moveTo(book: Book, to: BookRepository): Long = withContext(Dispatchers.IO) {
+        val visits = dao.visits(book.id)
+        val newId = to.dao.insert(book.copy(id = 0))
+        to.dao.insertVisits(visits.map { it.copy(bookId = newId) })
+        dao.delete(book)
+        newId
     }
 
     suspend fun delete(book: Book) = withContext(Dispatchers.IO) {

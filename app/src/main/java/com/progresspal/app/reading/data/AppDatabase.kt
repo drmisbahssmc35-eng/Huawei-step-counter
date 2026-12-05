@@ -12,7 +12,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
 
     companion object {
-        fun build(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "reading_tracker.db").build()
+        fun build(context: Context, name: String = "reading_tracker.db"): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, name).build()
     }
 }

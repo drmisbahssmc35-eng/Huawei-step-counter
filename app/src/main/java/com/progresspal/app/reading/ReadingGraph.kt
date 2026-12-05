@@ -9,20 +9,34 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Reading Tracker (PDF books) inside Progress Pal: its database, settings and incoming PDFs. */
+/** One tracker (its own books, database, goal and Simple Time Tracker choices). */
+class ReadingSpace(
+    val key: String,
+    val title: String,
+    val repository: BookRepository,
+    val settings: Settings,
+)
+
 object ReadingGraph {
-    lateinit var repository: BookRepository
+    lateinit var reading: ReadingSpace
         private set
-    lateinit var settings: Settings
+    lateinit var hadith: ReadingSpace
         private set
+    val repository: BookRepository get() = reading.repository
+    val settings: Settings get() = reading.settings
 
     /** A PDF shared / "opened with" Progress Pal, waiting to be added to the library. */
     val incoming = MutableStateFlow<Uri?>(null)
 
     fun init(context: Context) {
-        if (::repository.isInitialized) return
+        if (::reading.isInitialized) return
         val app = context.applicationContext
         PDFBoxResourceLoader.init(app)
-        repository = BookRepository(app, AppDatabase.build(app).bookDao())
-        settings = Settings(app)
+        reading = ReadingSpace("reading", "Reading Tracker", BookRepository(app, AppDatabase.build(app).bookDao()), Settings(app))
+        hadith = ReadingSpace(
+            "hadith", "Hadith Reading Tracker",
+            BookRepository(app, AppDatabase.build(app, "hadith_tracker.db").bookDao(), "hadith_"),
+            Settings(app, "hadith_settings"),
+        )
     }
 }

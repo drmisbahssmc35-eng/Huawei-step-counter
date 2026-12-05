@@ -51,9 +51,9 @@ data class ReadingStats(
 
 data class PendingImport(val uri: Uri, val suggestedTitle: String)
 
-class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = ReadingGraph.repository
-    private val settings = ReadingGraph.settings
+class MainViewModel(app: Application, val space: com.progresspal.app.reading.ReadingSpace = ReadingGraph.reading) : AndroidViewModel(app) {
+    private val repo = space.repository
+    private val settings = space.settings
 
     val stats: StateFlow<ReadingStats> =
         combine(repo.books, repo.dayBookCounts, settings.dailyGoal) { books, dayBook, goal ->
@@ -105,6 +105,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun rename(book: Book, title: String, author: String) = viewModelScope.launch {
         repo.update(book.copy(title = title.trim().ifBlank { book.title }, author = author.trim()))
+    }
+
+    /** Moves a book to the other tracker (Reading ⇄ Hadith), keeping its pages read and history. */
+    fun moveToOther(book: Book) = viewModelScope.launch {
+        val other = if (space.key == "hadith") ReadingGraph.reading else ReadingGraph.hadith
+        runCatching { repo.moveTo(book, other.repository) }
+            .onSuccess { _messages.send("Moved \"${book.title}\" to ${other.title}") }
+            .onFailure { _messages.send("Couldn't move: ${it.message}") }
     }
 
     fun delete(book: Book) = viewModelScope.launch {

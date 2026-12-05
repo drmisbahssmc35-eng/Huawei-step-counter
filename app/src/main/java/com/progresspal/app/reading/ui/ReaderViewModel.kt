@@ -25,8 +25,8 @@ sealed interface ReaderEvent {
     data class Stamped(val text: String) : ReaderEvent
 }
 
-class ReaderViewModel(app: Application, val bookId: Long) : AndroidViewModel(app) {
-    private val repo = ReadingGraph.repository
+class ReaderViewModel(app: Application, val bookId: Long, space: com.progresspal.app.reading.ReadingSpace = ReadingGraph.reading) : AndroidViewModel(app) {
+    private val repo = space.repository
 
     val book: StateFlow<Book?> = repo.book(bookId)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)

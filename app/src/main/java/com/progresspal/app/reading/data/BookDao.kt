@@ -34,6 +34,12 @@ interface BookDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertVisit(visit: PageVisit): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertVisits(visits: List<PageVisit>)
+
+    @Query("SELECT * FROM page_visits WHERE bookId = :bookId")
+    suspend fun visits(bookId: Long): List<PageVisit>
+
     @Query("SELECT day, COUNT(*) AS pages FROM page_visits GROUP BY day ORDER BY day")
     fun observeDailyCounts(): Flow<List<DayCount>>
 

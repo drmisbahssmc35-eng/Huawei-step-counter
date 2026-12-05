@@ -4,8 +4,8 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-class Settings(context: Context) {
-    private val prefs = context.getSharedPreferences("reading_settings", Context.MODE_PRIVATE)
+class Settings(context: Context, prefsName: String = "reading_settings") {
+    private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     private val _dailyGoal = MutableStateFlow(prefs.getInt(KEY_GOAL, 20))
     val dailyGoal: StateFlow<Int> = _dailyGoal
 

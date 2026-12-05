@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -168,6 +169,8 @@ fun BookListItem(
     onStatus: (BookStatus) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    moveLabel: String? = null,
+    onMove: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     Card(
@@ -217,6 +220,8 @@ fun BookListItem(
                     HorizontalDivider()
                     DropdownMenuItem(text = { Text("Edit details") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                         onClick = { menu = false; onEdit() })
+                    if (moveLabel != null) DropdownMenuItem(text = { Text(moveLabel) }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
+                        onClick = { menu = false; onMove() })
                     DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                         onClick = { menu = false; onDelete() })
                 }
