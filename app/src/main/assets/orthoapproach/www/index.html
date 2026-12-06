@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b1220">
+  <title>অর্থো অ্যাপ্রোচ গুরু</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="topbar">
+    <button id="backBtn" class="icon-btn hidden" aria-label="ফিরে যান">‹</button>
+    <div id="topTitle">অর্থো অ্যাপ্রোচ গুরু</div>
+    <div id="topRight"><span id="streakChip" class="chip">🔥 0</span><span id="xpChip" class="chip">⭐ 0</span></div>
+  </header>
+
+  <main id="view"></main>
+
+  <nav id="tabbar">
+    <button data-tab="home" class="active"><span>🏠</span>হোম</button>
+    <button data-tab="lessons"><span>📚</span>লেসন</button>
+    <button data-tab="plan"><span>🗓️</span>৩০ দিন</button>
+    <button data-tab="practice"><span>🎯</span>অনুশীলন</button>
+    <button data-tab="progress"><span>📈</span>অগ্রগতি</button>
+  </nav>
+
+  <div id="modal" class="hidden"><div class="modal-card" id="modalCard"></div></div>
+  <div id="toast" class="hidden"></div>
+  <canvas id="confetti"></canvas>
+
+  <script src="pp-bridge.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="js/data-1-shoulder-elbow.js"></script>
+  <script src="js/data-2-forearm-wrist.js"></script>
+  <script src="js/data-3-hip-femur.js"></script>
+  <script src="js/data-4-knee-ankle.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

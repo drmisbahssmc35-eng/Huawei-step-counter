@@ -92,6 +92,7 @@ fun HomeScreen(
     onOpenQuran: () -> Unit = {},
     onOpenLectures: () -> Unit = {},
     onOpenArthro: () -> Unit,
+    onOpenApproach: () -> Unit = {},
     onOpenPpt: () -> Unit,
     onOpenOt: () -> Unit,
     onOpenMoney: () -> Unit,
@@ -162,6 +163,8 @@ fun HomeScreen(
             LinkCard(Icons.Filled.Headphones, Brand.green, "Listening Quran", "Continue where you stopped · daily listening analytics", onOpenQuran)
             LinkCard(Icons.Filled.School, Brand.blue, "Islamic Lectures", "Your topic playlists · watch time from hours to lifetime", onOpenLectures)
             LinkCard(Icons.Filled.MedicalServices, Brand.blue, "Arthroscopy Master", "30-day knee arthroscopy course (Bengali)", onOpenArthro)
+            val approachCtx = androidx.compose.ui.platform.LocalContext.current
+            LinkCard(Icons.Filled.MedicalServices, Brand.green, "Ortho Approach Guru", OrthoApproach.summary(approachCtx) ?: "20 surgical approaches step by step (Bengali) · 30-day plan", onOpenApproach)
             LinkCard(Icons.Filled.AccountTree, Brand.purple, "Project Progress Tracker", "Projects › tasks › 3 sub-levels · live time bars", onOpenPpt)
             LinkCard(Icons.Filled.LocalHospital, Brand.coral, "Operation Theatre Logbook", "OT timer · case log · prepare for OT", onOpenOt)
             LinkCard(Icons.Filled.AccountBalanceWallet, Brand.green, "Money Management", "Wallets, budgets, reports · syncs with Money Lover", onOpenMoney)

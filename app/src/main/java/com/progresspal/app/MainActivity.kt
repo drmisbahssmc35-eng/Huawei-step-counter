@@ -177,6 +177,7 @@ fun App() {
                 onOpenQuran = { nav.navigate("quran") },
                 onOpenLectures = { nav.navigate("lectures") },
                 onOpenArthro = { nav.navigate("arthro") },
+                onOpenApproach = { nav.navigate("orthoapproach") },
                 onOpenPpt = { nav.navigate("ppt") },
                 onOpenOt = { nav.navigate("otlog") },
                 onOpenMoney = { nav.navigate("money") },
@@ -205,6 +206,7 @@ fun App() {
             arguments = listOf(androidx.navigation.navArgument("open") { type = androidx.navigation.NavType.LongType; defaultValue = -1L }),
         ) { e -> com.progresspal.app.ppt.PptScreen(back, e.arguments?.getLong("open") ?: -1L) }
         composable("arthro") { com.progresspal.app.ui.screens.ArthroscopyScreen(back) }
+        composable("orthoapproach") { com.progresspal.app.ui.screens.OrthoApproachScreen(back) }
         composable("zikir") { com.progresspal.app.ui.screens.ZikirScreen(back) }
         composable("quran") { com.progresspal.app.ui.screens.QuranScreen(back) }
         composable("lectures") { com.progresspal.app.ui.screens.LectureScreen(back) }
