@@ -77,7 +77,6 @@ fun OrthoApproachScreen(onBack: () -> Unit) {
                     return true
                 }
             }
-            loadUrl("file:///android_asset/orthoapproach/www/index.html")
         }
     }
     OrthoApproachStt()
@@ -94,7 +93,9 @@ fun OrthoApproachScreen(onBack: () -> Unit) {
             bridge.shutdown()
         }
     }
-    AndroidView({ web }, Modifier.fillMaxSize().background(Color(0xFF0B1220)).safeDrawingPadding())
+    // Load only once the WebView is on screen with its real size (so the page measures the screen correctly).
+    AndroidView({ web.also { w -> if (w.url == null) w.post { w.loadUrl("file:///android_asset/orthoapproach/www/index.html") } } },
+        Modifier.fillMaxSize().background(Color(0xFF0B1220)).safeDrawingPadding())
 }
 
 /** Runs the matching Simple Time Tracker activity (name with "Approach") while the course is open. */

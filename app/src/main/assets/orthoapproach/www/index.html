@@ -6,6 +6,19 @@
   <meta name="theme-color" content="#0b1220">
   <title>অর্থো অ্যাপ্রোচ গুরু</title>
   <link rel="stylesheet" href="css/style.css">
+  <!-- Progress Pal: inside the app's WebView "vh" can be measured before the screen has its size, which
+       made dialogs (e.g. "পুরো ধাপটা বুঝিয়ে বলো") open as a thin strip. Size them from the window instead. -->
+  <style>
+    html,body{min-height:100%}
+    #modal{height:100%;height:var(--pp-h,100%)}
+    .modal-card{max-height:86%!important}
+  </style>
+  <script>
+    (function () {
+      function fit() { if (window.innerHeight > 0) document.documentElement.style.setProperty("--pp-h", window.innerHeight + "px"); }
+      fit(); window.addEventListener("resize", fit);
+    })();
+  </script>
 </head>
 <body>
   <header id="topbar">
