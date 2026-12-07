@@ -177,7 +177,9 @@ class SleepAlarmService : Service() {
                 }
             }.getOrNull()
             if (player == null) { stopSelf(); return START_NOT_STICKY }
+            ringing = true
             handler.postDelayed(check, 5_000)
+            runCatching { startActivity(AlarmActivity.intent(this, AlarmActivity.KIND_SLEEP)) }
         }
         return START_NOT_STICKY
     }
@@ -192,17 +194,18 @@ class SleepAlarmService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Wake-up alarm", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) })
         }
+        // Tapping the notification (or the lock screen) opens the big STOP screen.
         val open = PendingIntent.getActivity(
-            this, 84, Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "timetracker")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            this, 84, AlarmActivity.intent(this, AlarmActivity.KIND_SLEEP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
         val n = builder
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("⏰ Sleep time is over")
-            .setContentText("Wake up! Tap I'm awake to stop the alarm and Sleep")
+            .setContentText("Tap here for the big STOP button, or press a volume key")
             .setContentIntent(open)
+            .setFullScreenIntent(open, true)
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_ALARM)
             .addAction(action(85, SleepAlarmReceiver.ACTION_AWAKE, "I'm awake"))
@@ -214,6 +217,7 @@ class SleepAlarmService : Service() {
     }
 
     override fun onDestroy() {
+        ringing = false
         handler.removeCallbacks(check)
         runCatching { player?.stop() }
         player?.release()
@@ -222,6 +226,7 @@ class SleepAlarmService : Service() {
     }
 
     companion object {
+        @Volatile var ringing = false
         private const val CHANNEL = "sleep_alarm"
         private const val NOTIF_ID = 7800
     }

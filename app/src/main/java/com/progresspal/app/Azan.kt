@@ -142,6 +142,8 @@ class AzanService : Service() {
                 }
             }.getOrNull()
             if (player == null) { stopSelf(); return START_NOT_STICKY }
+            ringing = true
+            runCatching { startActivity(AlarmActivity.intent(this, AlarmActivity.KIND_AZAN)) }
             handler.postDelayed(check, 3_000)
         }
         return START_NOT_STICKY
@@ -167,8 +169,7 @@ class AzanService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val open = PendingIntent.getActivity(
-            this, 73, Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "timetracker")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            this, 73, AlarmActivity.intent(this, AlarmActivity.KIND_AZAN),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
@@ -177,6 +178,8 @@ class AzanService : Service() {
             .setContentTitle("🕌 Fajr — Azan")
             .setContentText("Start your Fajr task to stop the Azan")
             .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .setCategory(Notification.CATEGORY_ALARM)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
@@ -185,6 +188,7 @@ class AzanService : Service() {
     }
 
     override fun onDestroy() {
+        ringing = false
         handler.removeCallbacks(check)
         runCatching { player?.stop() }
         player?.release()
@@ -193,6 +197,7 @@ class AzanService : Service() {
     }
 
     companion object {
+        @Volatile var ringing = false
         private const val CHANNEL = "azan"
         private const val NOTIF_ID = 7700
     }

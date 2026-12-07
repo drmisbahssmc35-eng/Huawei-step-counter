@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Wake-up alarm / Azan: the big STOP screen over the lock screen -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Lets the app see Simple Time Tracker (Android 11+ package visibility) to sync with it. -->
     <queries>
@@ -136,6 +138,14 @@
                 android:resource="@xml/score_widget_info" />
         </receiver>
         <!-- Counts taps on the Day widget; a double tap opens the timeline. -->
+        <activity
+            android:name=".AlarmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="com.progresspal.app.alarm" />
         <activity
             android:name=".WidgetTapActivity"
             android:excludeFromRecents="true"

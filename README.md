@@ -90,3 +90,5 @@ A second, separate app in this repo (`timetracker/` module): a simple time track
 | **Settings** | Allow several timers at once, show untracked time, notification with a Stop button, week start day. Save and restore a `.json` backup, export records to `.csv`, delete all records. |
 
 Download: `TimeTally.apk` from the same **latest-apk** release as Progress Pal, or build it with `./gradlew :timetracker:assembleRelease`.
+
+**Stopping the wake-up alarm / Azan:** when it rings, a full-screen alarm opens (also over the lock screen) with a huge red **STOP** button, plus *I'm awake* (also stops Sleep in Simple Time Tracker) and *Snooze 5 min* for the wake-up alarm. Pressing either **volume key** stops it too. Tapping the notification opens the same screen.
