@@ -30,9 +30,28 @@ fun LinksScreen(vm: MainViewModel, nav: NavController) {
     var help by remember { mutableStateOf(false) }
     val link = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.linkMoneyLover(uri) }
     val card by CreditCards.data.collectAsStateWithLifecycle()
+    val ctxLinks = androidx.compose.ui.platform.LocalContext.current
 
     Column(Modifier.fillMaxSize().background(Color.Black).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Cards & links", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+
+        // Business profit & loss
+        androidx.compose.runtime.LaunchedEffect(Unit) { com.progresspal.app.money.business.Business.init(ctxLinks) }
+        val biz by com.progresspal.app.money.business.Business.data.collectAsStateWithLifecycle()
+        val bizNow = java.time.YearMonth.now()
+        val pl = com.progresspal.app.money.business.Business.pnl(card, biz, bizNow.atDay(1), bizNow.atEndOfMonth())
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Color(0xFF0D1B3A), Color(0xFF1A1B1F))))
+                .clickable { nav.navigate("business") }.padding(16.dp),
+        ) {
+            Text("📈 Business profit & loss", fontWeight = FontWeight.SemiBold)
+            Text("This month", color = Color.White.copy(alpha = .7f), fontSize = 12.sp)
+            Text(
+                (if (pl.net >= 0) "Profit ৳" else "Loss ৳") + Fmt.money(kotlin.math.abs(pl.net)),
+                fontSize = 26.sp, fontWeight = FontWeight.Black, color = if (pl.net >= 0) Color(0xFF2F80ED) else Color(0xFFE53935),
+            )
+            Text("Income ৳${Fmt.money(pl.income)} · Facebook ads ৳${Fmt.money(pl.ads)} · tap for the dashboard", color = Color.White.copy(alpha = .6f), fontSize = 11.sp)
+        }
 
         // Credit card
         val st = CreditCards.latestStatement(card)

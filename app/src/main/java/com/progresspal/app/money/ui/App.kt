@@ -88,6 +88,7 @@ fun App(startAdd: Boolean = false, onAddDone: () -> Unit = {}) {
             composable("transactions") { TransactionsScreen(vm, nav) }
             composable("budgets") { BudgetsScreen(vm, nav) }
             composable("links") { LinksScreen(vm, nav) }
+            composable("business") { com.progresspal.app.money.business.BusinessScreen { nav.popBackStack() } }
             composable("card") { com.progresspal.app.money.cards.CreditCardScreen { nav.popBackStack() } }
             composable("transfer/{from}", listOf(navArgument("from") { type = NavType.LongType })) {
                 TransferScreen(vm, nav, it.arguments?.getLong("from") ?: 0L)

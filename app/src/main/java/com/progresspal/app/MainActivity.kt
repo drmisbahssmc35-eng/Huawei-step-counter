@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.data.Lectures.init(applicationContext)
         if (savedInstanceState == null) com.progresspal.app.data.Lectures.stopLeftoverTimer()
         com.progresspal.app.money.cards.CreditCards.init(applicationContext)
+        com.progresspal.app.money.business.Business.init(applicationContext)
         com.progresspal.app.data.Analysis.init(applicationContext)
         if (savedInstanceState == null) handleAuth(intent)
         intent?.getStringExtra(EXTRA_OPEN)?.let { pendingRoute.value = it }
