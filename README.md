@@ -91,4 +91,4 @@ A second, separate app in this repo (`timetracker/` module): a simple time track
 
 Download: `TimeTally.apk` from the same **latest-apk** release as Progress Pal, or build it with `./gradlew :timetracker:assembleRelease`.
 
-**Stopping the wake-up alarm / Azan:** when it rings, a full-screen alarm opens (also over the lock screen) with a huge red **STOP** button, plus *I'm awake* (also stops Sleep in Simple Time Tracker) and *Snooze 5 min* for the wake-up alarm. Pressing either **volume key** stops it too. Tapping the notification opens the same screen.
+**Stopping the wake-up alarm / Azan:** when it rings, a full-screen alarm opens (also over the lock screen). The wake-up alarm plays at **full alarm volume**, even when the phone is on silent or vibrate (the volume is put back afterwards). To stop it you must **solve a small sum** (two-digit addition or subtraction) on the big number pad; a wrong answer gives a new sum. The volume keys and Back do nothing. *Snooze 5 min* stays one tap, and the tick-box *Also stop Sleep in Simple Time Tracker* (on by default) works like the old *I'm awake*.

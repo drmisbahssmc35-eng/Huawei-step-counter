@@ -141,6 +141,7 @@ class SleepAlarmService : Service() {
     private var player: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var sleepWasRunning = false
+    private var savedVolume: Int? = null
     private val started = System.currentTimeMillis()
     private val check = object : Runnable {
         override fun run() {
@@ -165,6 +166,12 @@ class SleepAlarmService : Service() {
         startInForeground()
         if (player == null) {
             sleepWasRunning = sleepRunning()
+            // Full volume on the alarm stream (it rings even when the phone is on silent / vibrate).
+            runCatching {
+                val am = getSystemService(android.media.AudioManager::class.java)
+                savedVolume = am.getStreamVolume(android.media.AudioManager.STREAM_ALARM)
+                am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM), 0)
+            }
             player = runCatching {
                 MediaPlayer().apply {
                     setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -172,6 +179,7 @@ class SleepAlarmService : Service() {
                     setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                     afd.close()
                     isLooping = true
+                    setVolume(1f, 1f)
                     prepare()
                     start()
                 }
@@ -203,14 +211,13 @@ class SleepAlarmService : Service() {
         val n = builder
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("⏰ Sleep time is over")
-            .setContentText("Tap here for the big STOP button, or press a volume key")
+            .setContentText("Tap here and solve the sum to stop the alarm")
             .setContentIntent(open)
             .setFullScreenIntent(open, true)
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_ALARM)
-            .addAction(action(85, SleepAlarmReceiver.ACTION_AWAKE, "I'm awake"))
+            // Stopping needs the maths question on the alarm screen; only Snooze is offered here.
             .addAction(action(86, SleepAlarmReceiver.ACTION_SNOOZE, "Snooze ${SleepAlarm.SNOOZE_MIN} min"))
-            .addAction(action(87, SleepAlarmReceiver.ACTION_STOP, "Stop"))
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(NOTIF_ID, n)
@@ -218,6 +225,7 @@ class SleepAlarmService : Service() {
 
     override fun onDestroy() {
         ringing = false
+        savedVolume?.let { v -> runCatching { getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, v, 0) } }
         handler.removeCallbacks(check)
         runCatching { player?.stop() }
         player?.release()
