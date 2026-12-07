@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Azan at Fajr: exact alarm, playback in the foreground, notification with Stop, re-arm after reboot. -->
@@ -13,9 +14,20 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Wake-up alarm / Azan: the big STOP screen over the lock screen -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Screen Time: Android's app-usage records (the user turns on "Usage access" in Settings). -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <!-- Lets the app see Simple Time Tracker (Android 11+ package visibility) to sync with it. -->
     <queries>
+        <!-- Screen Time: names and icons of the installed apps -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <package android:name="com.razeeman.util.simpletimetracker" />
         <!-- Arthroscopy Master: Bengali text-to-speech and opening YouTube / Google links -->
         <intent>

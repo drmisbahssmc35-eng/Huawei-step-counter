@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -91,6 +92,7 @@ fun HomeScreen(
     onOpenZikir: () -> Unit,
     onOpenQuran: () -> Unit = {},
     onOpenLectures: () -> Unit = {},
+    onOpenScreenTime: () -> Unit = {},
     onOpenArthro: () -> Unit,
     onOpenApproach: () -> Unit = {},
     onOpenPpt: () -> Unit,
@@ -162,6 +164,8 @@ fun HomeScreen(
             LinkCard(Icons.Filled.Fingerprint, Brand.green, "Zikir Tracker", "Tasbih counter · hourly to yearly progress", onOpenZikir)
             LinkCard(Icons.Filled.Headphones, Brand.green, "Listening Quran", "Continue where you stopped · daily listening analytics", onOpenQuran)
             LinkCard(Icons.Filled.School, Brand.blue, "Islamic Lectures", "Your topic playlists · watch time from hours to lifetime", onOpenLectures)
+            val stData by com.progresspal.app.data.ScreenTime.data.collectAsStateWithLifecycle()
+            LinkCard(Icons.Filled.PhoneAndroid, Brand.purple, "Screen Time", stData.let { com.progresspal.app.data.ScreenTime.summary() } ?: "Time per app, unlocks, hourly pattern and daily limits", onOpenScreenTime)
             LinkCard(Icons.Filled.MedicalServices, Brand.blue, "Arthroscopy Master", "30-day knee arthroscopy course (Bengali)", onOpenArthro)
             val approachCtx = androidx.compose.ui.platform.LocalContext.current
             LinkCard(Icons.Filled.MedicalServices, Brand.green, "Ortho Approach Guru", OrthoApproach.summary(approachCtx) ?: "20 surgical approaches step by step (Bengali) · 30-day plan", onOpenApproach)

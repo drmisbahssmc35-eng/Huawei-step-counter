@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.data.QuranListen.init(applicationContext)
         if (savedInstanceState == null) com.progresspal.app.data.QuranListen.stopLeftoverTimer()
         com.progresspal.app.data.Lectures.init(applicationContext)
+        com.progresspal.app.data.ScreenTime.init(applicationContext)
         if (savedInstanceState == null) com.progresspal.app.data.Lectures.stopLeftoverTimer()
         com.progresspal.app.money.cards.CreditCards.init(applicationContext)
         com.progresspal.app.money.business.Business.init(applicationContext)
@@ -177,6 +178,7 @@ fun App() {
                 onOpenZikir = { nav.navigate("zikir") },
                 onOpenQuran = { nav.navigate("quran") },
                 onOpenLectures = { nav.navigate("lectures") },
+                onOpenScreenTime = { nav.navigate("screentime") },
                 onOpenArthro = { nav.navigate("arthro") },
                 onOpenApproach = { nav.navigate("orthoapproach") },
                 onOpenPpt = { nav.navigate("ppt") },
@@ -211,6 +213,7 @@ fun App() {
         composable("zikir") { com.progresspal.app.ui.screens.ZikirScreen(back) }
         composable("quran") { com.progresspal.app.ui.screens.QuranScreen(back) }
         composable("lectures") { com.progresspal.app.ui.screens.LectureScreen(back) }
+        composable("screentime") { com.progresspal.app.ui.screens.ScreenTimeScreen(back) }
         composable("reading") { com.progresspal.app.reading.ReadingTrackerScreen(back) }
         composable("hadith") { com.progresspal.app.reading.HadithTrackerScreen(back) }
         composable("ortho") { com.progresspal.app.ui.screens.OrthoGeniusScreen(back) }

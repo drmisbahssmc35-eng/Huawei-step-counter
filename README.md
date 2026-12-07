@@ -92,3 +92,13 @@ A second, separate app in this repo (`timetracker/` module): a simple time track
 Download: `TimeTally.apk` from the same **latest-apk** release as Progress Pal, or build it with `./gradlew :timetracker:assembleRelease`.
 
 **Stopping the wake-up alarm / Azan:** when it rings, a full-screen alarm opens (also over the lock screen). The wake-up alarm plays at **full alarm volume**, even when the phone is on silent or vibrate (the volume is put back afterwards). To stop it you must **solve a small sum** (two-digit addition or subtraction) on the big number pad; a wrong answer gives a new sum. The volume keys and Back do nothing. *Snooze 5 min* stays one tap, and the tick-box *Also stop Sleep in Simple Time Tracker* (on by default) works like the old *I'm awake*.
+
+## Screen Time
+
+Like YourHour, built in. Turn on **Usage access** for Progress Pal once (the Screen Time screen has a button for it). It then shows:
+
+- **Today:** total screen time, unlocks, app opens and the change from the day before; productive vs distracting split; an hour-by-hour chart with late-night use marked; every app with its time and opens. Step back through earlier days.
+- **Trends:** the last 7 or 30 days, coloured by productive / neutral / distracting, with the daily average, busiest day, average hourly pattern and top apps.
+- **Limits:** a daily limit per app; a warning notification when it's reached (checked about every 15 minutes).
+
+Tap any app to mark it Productive, Neutral or Distracting, or to set a limit. Social, video and game apps start as Distracting. Android only keeps about 7–10 days of detail, so Progress Pal saves a summary of each day in `screen_time.json` and its history grows from the day you turn it on. Nothing leaves the phone.
