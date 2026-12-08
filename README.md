@@ -102,3 +102,7 @@ Like YourHour, built in. Turn on **Usage access** for Progress Pal once (the Scr
 - **Limits:** a daily limit per app; a warning notification when it's reached (checked about every 15 minutes).
 
 Tap any app to mark it Productive, Neutral or Distracting, or to set a limit. Social, video and game apps start as Distracting. Android only keeps about 7–10 days of detail, so Progress Pal saves a summary of each day in `screen_time.json` and its history grows from the day you turn it on. Nothing leaves the phone.
+
+**🏆 Addiction level:** your average daily phone time over the last 7 days (apps marked Productive not counted) puts you in one of six levels: Addicted (over 5.5 h), Obsessed, Dependent, Habitual, Achiever or Champion (under 1 h), with stars and how much to cut to reach the next level.
+
+**🚫 No Facebook challenge:** start it, then stay out of the Facebook app (and Facebook Lite). The streak climbs a medical career ladder: 30 min Medical Admission Candidate → 1 h 1st year → 3 h 2nd year → 7 h 3rd year → 14 h 4th year → 24 h 5th year → 3 days Intern Doctor → 7 days MBBS Doctor → 10 days PG Trainee → 14 days MS Resident Phase A → 21 days Phase B → 28 days MS Final Candidate → 1 month MS in Orthopaedics → 1 month 14 days Assistant Registrar → 2 months Registrar → 2 months 14 days Assistant Professor → 3 months Associate Professor → 6 months Professor. Each new rank sends a congratulation; opening Facebook resets the streak and saves it under Earlier attempts.

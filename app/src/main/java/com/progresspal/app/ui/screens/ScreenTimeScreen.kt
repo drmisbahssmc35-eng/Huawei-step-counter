@@ -5,8 +5,10 @@ import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,11 +141,14 @@ fun ScreenTimeScreen(onBack: () -> Unit) {
             NoAccess { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             return@Column
         }
-        Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(CircleShape).background(Pal.c.card).padding(4.dp)) {
-            listOf("📅 Today", "📈 Trends", "⏳ Limits").forEachIndexed { i, t ->
+        Row(
+            Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(CircleShape).background(Pal.c.card)
+                .horizontalScroll(rememberScrollState()).padding(4.dp),
+        ) {
+            listOf("📅 Today", "📈 Trends", "🏆 Level", "🚫 No FB", "⏳ Limits").forEachIndexed { i, t ->
                 Text(
-                    t, Modifier.weight(1f).clip(CircleShape).background(if (tab == i) SAccent else Color.Transparent)
-                        .clickable { tab = i }.padding(vertical = 9.dp),
+                    t, Modifier.clip(CircleShape).background(if (tab == i) SAccent else Color.Transparent)
+                        .clickable { tab = i }.padding(vertical = 9.dp, horizontal = 14.dp),
                     color = if (tab == i) Color.White else Pal.c.foreground, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, fontSize = 14.sp,
                 )
             }
@@ -152,6 +157,8 @@ fun ScreenTimeScreen(onBack: () -> Unit) {
             when (tab) {
                 0 -> TodayTab(d) { editing = it }
                 1 -> TrendsTab(d) { editing = it }
+                2 -> LevelTab(d)
+                3 -> NoFbTab(d)
                 else -> LimitsTab(d) { editing = it }
             }
             Spacer(Modifier.height(24.dp))
@@ -401,6 +408,212 @@ private fun Legend(c: Color, t: String, dashed: Boolean = false) {
         Box(Modifier.size(if (dashed) 12.dp else 9.dp, if (dashed) 3.dp else 9.dp).clip(CircleShape).background(c))
         Spacer(Modifier.width(4.dp))
         Text(t, color = Pal.c.mutedForeground, fontSize = 10.sp)
+    }
+}
+
+// ---------------- Addiction level ----------------
+
+private val LTeal = Color(0xFF4FC3F7)
+private val LGoldStar = Color(0xFFFFC83D)
+
+@Composable
+private fun Stars(n: Int, size: Int = 18) {
+    Row { repeat(5) { i -> Text("★", color = if (i < n) LGoldStar else Color(0xFFDADADA).copy(alpha = .8f), fontSize = size.sp) } }
+}
+
+@Composable
+private fun LevelTab(d: ScreenData) {
+    val res = ScreenTime.addiction(d)
+    if (res == null) {
+        Card("Addiction level") { Text("Not enough data yet. Come back tomorrow.", color = Pal.c.mutedForeground, fontSize = 13.sp) }
+        return
+    }
+    val (idx, avg, n) = res
+    val lv = ScreenTime.LEVELS[idx]
+    val grad = when (lv.stars) {
+        0 -> listOf(Color(0xFFB71C1C), Color(0xFFE53935)); 1 -> listOf(Color(0xFFD84315), Color(0xFFFF7043))
+        2 -> listOf(Color(0xFFEF6C00), Color(0xFFFFA726)); 3 -> listOf(Color(0xFFF9A825), Color(0xFFFFD54F))
+        4 -> listOf(Color(0xFF2E7D32), Color(0xFF66BB6A)); else -> listOf(Color(0xFF00838F), Color(0xFF26C6DA))
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(grad)).padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Your addiction level", color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
+        Text(lv.name, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black)
+        Stars(lv.stars, 26)
+        Spacer(Modifier.height(6.dp))
+        Text("${dur(avg)} a day on average", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(
+            "From your phone use of the last ${if (n == 1) "day" else "$n days"}. Apps marked Productive are not counted.",
+            color = Color.White.copy(alpha = .85f), fontSize = 12.sp, textAlign = TextAlign.Center,
+        )
+        if (idx < ScreenTime.LEVELS.lastIndex) {
+            val next = ScreenTime.LEVELS[idx + 1]
+            val cut = (avg - next.maxHours * 3600).toInt().coerceAtLeast(60)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Cut ${dur(cut)} a day to become ${next.name} ${"★".repeat(next.stars)}",
+                Modifier.clip(CircleShape).background(Color.White.copy(alpha = .2f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+    // Timeline of all levels, yours highlighted.
+    Column {
+        ScreenTime.LEVELS.forEachIndexed { i, l ->
+            val me = i == idx
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                Box(Modifier.width(28.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(if (i <= idx) LTeal.copy(alpha = .7f) else Pal.c.muted))
+                    Box(Modifier.size(if (me) 18.dp else 12.dp).clip(CircleShape).background(if (me) LTeal else Pal.c.mutedForeground))
+                }
+                Column(
+                    Modifier.weight(1f).padding(vertical = 5.dp).clip(RoundedCornerShape(14.dp))
+                        .background(if (me) LTeal.copy(alpha = .14f) else Pal.c.card)
+                        .then(if (me) Modifier.border(2.dp, LTeal, RoundedCornerShape(14.dp)) else Modifier).padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(l.name, color = Pal.c.foreground, fontSize = 17.sp, fontWeight = if (me) FontWeight.Bold else FontWeight.Medium)
+                        Text("  (${l.range})", color = Pal.c.mutedForeground, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        if (me) Text("YOU", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(CircleShape).background(LTeal).padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                    Stars(l.stars)
+                    Text(l.text, color = Pal.c.mutedForeground, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+// ---------------- No Facebook challenge ----------------
+
+private val FbBlue = Color(0xFF1877F2)
+
+@Composable
+private fun NoFbTab(d: ScreenData) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    LaunchedEffect(d.fbStart) { ScreenTime.checkFbPromotion() }
+    var confirmQuit by remember { mutableStateOf(false) }
+    val ranks = ScreenTime.FB_RANKS
+    val start = d.fbStart
+
+    if (start == null) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF0D47A1), FbBlue))).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("🚫 No Facebook Challenge", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text(
+                "Stay away from the Facebook app and climb from Medical Admission Candidate to Professor. " +
+                    "Opening Facebook resets the streak, and every new rank gets a congratulation.",
+                color = Color.White.copy(alpha = .9f), fontSize = 13.sp,
+            )
+            Box(
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.White).clickable { ScreenTime.startFbChallenge() },
+                contentAlignment = Alignment.Center,
+            ) { Text("Start the challenge", color = FbBlue, fontWeight = FontWeight.Black, fontSize = 16.sp) }
+        }
+    } else {
+        val ms = maxOf(0L, now - start)
+        val r = ScreenTime.fbRankIndex(ms)
+        val cur = ranks.getOrNull(r)
+        val next = ranks.getOrNull(r + 1)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF0D47A1), FbBlue, Color(0xFF42A5F5)))).padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Facebook-free for", color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
+            val s = ms / 1000
+            Text(
+                (if (s >= 86400) "${s / 86400}d " else "") + "%02d:%02d:%02d".format(s % 86400 / 3600, s % 3600 / 60, s % 60),
+                color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(cur?.emoji ?: "🌱", fontSize = 44.sp)
+            Text(cur?.title ?: "Aspirant", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text("Rank ${r + 1} of ${ranks.size}", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
+            if (next != null) {
+                val from = cur?.let { (it.hours * 3600_000).toLong() } ?: 0L
+                val to = (next.hours * 3600_000).toLong()
+                val f = ((ms - from).toFloat() / (to - from)).coerceIn(0f, 1f)
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = .25f))) {
+                    Box(Modifier.fillMaxWidth(f.coerceAtLeast(.02f)).fillMaxHeight().clip(CircleShape).background(Color.White))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("${ScreenTime.durMs(to - ms)} more to become ${next.emoji} ${next.title}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            } else Text("👑 You've reached the top. Keep going!", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tile("Best streak", ScreenTime.durMs(maxOf(ms, ScreenTime.fbBestMs(d))), Modifier.weight(1f))
+            Tile("Attempts", (d.fbHistory.size + 1).toString(), Modifier.weight(1f))
+            Tile("Started", java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM, h:mm a")), Modifier.weight(1f))
+        }
+    }
+
+    // Career ladder
+    val reached = if (start == null) -1 else ScreenTime.fbRankIndex(maxOf(0L, now - start))
+    Card("Career ladder") {
+        ranks.forEachIndexed { i, rk ->
+            val done = i <= reached
+            val me = i == reached
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (me) FbBlue.copy(alpha = .16f) else Color.Transparent).padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(rk.emoji, fontSize = 22.sp, modifier = Modifier.width(34.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(rk.title, color = if (done) Pal.c.foreground else Pal.c.mutedForeground, fontWeight = if (me) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp)
+                    Text(rankTime(rk.hours), color = Pal.c.mutedForeground, fontSize = 11.sp)
+                }
+                Text(if (done) "✅" else "🔒", fontSize = 16.sp)
+            }
+        }
+    }
+
+    if (d.fbHistory.isNotEmpty()) Card("Earlier attempts") {
+        d.fbHistory.reversed().take(15).forEach { a ->
+            val ri = ScreenTime.fbRankIndex(a.end - a.start)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    java.time.Instant.ofEpochMilli(a.start).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM")),
+                    color = Pal.c.mutedForeground, fontSize = 12.sp, modifier = Modifier.width(56.dp),
+                )
+                Text(ScreenTime.durMs(a.end - a.start), color = Pal.c.foreground, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.width(80.dp))
+                Text(ScreenTime.FB_RANKS.getOrNull(ri)?.let { "${it.emoji} ${it.title}" } ?: "—", color = Pal.c.mutedForeground, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+
+    Text(
+        "Opening the Facebook app (or Facebook Lite) is noticed within about 15 minutes, or at once when you open this screen. " +
+            "Facebook in a web browser can't be detected.",
+        color = Pal.c.mutedForeground, fontSize = 11.sp,
+    )
+    if (start != null) TextButton(onClick = { confirmQuit = true }) { Text("Stop the challenge", color = SDistract) }
+    if (confirmQuit) AlertDialog(
+        onDismissRequest = { confirmQuit = false },
+        title = { Text("Stop the challenge?") },
+        text = { Text("Your current streak will be saved in Earlier attempts.") },
+        confirmButton = { TextButton(onClick = { ScreenTime.quitFbChallenge(); confirmQuit = false }) { Text("Stop", color = SDistract) } },
+        dismissButton = { TextButton(onClick = { confirmQuit = false }) { Text("Keep going") } },
+    )
+}
+
+private fun rankTime(h: Double): String = when {
+    h < 1 -> "${(h * 60).toInt()} minutes"
+    h <= 24 -> "${h.toInt()} hour${if (h >= 2) "s" else ""}"
+    h % 24 == 0.0 && h / 24 < 30 -> "${(h / 24).toInt()} days"
+    else -> {
+        val days = (h / 24).toInt()
+        val m = days / 30; val rest = days % 30
+        "$m month${if (m > 1) "s" else ""}" + if (rest > 0) " $rest days" else ""
     }
 }
 
