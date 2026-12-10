@@ -247,6 +247,7 @@ private fun QuranPlayer(ytId: String, onChange: (String) -> Unit, onClose: () ->
     var closed by remember { mutableStateOf(false) }
     fun stt(on: Boolean) {
         if (on && closed) return // a late player reading after closing must not start the timer again
+        if (on && !com.progresspal.app.data.AutoTimers.on("quran")) return // automatic timer turned off for this feature
         if (on == sttOn) return
         sttOn = on
         if (on) {
@@ -309,8 +310,7 @@ private fun QuranPlayer(ytId: String, onChange: (String) -> Unit, onClose: () ->
         onDispose {
             closed = true
             stt(false)
-            QuranListen.timerStopped()
-            SimpleTimeTracker.stop(act)
+            if (com.progresspal.app.data.AutoTimers.on("quran")) { QuranListen.timerStopped(); SimpleTimeTracker.stop(act) }
             web?.let { w ->
                 // Save the place, stop the sound, then close the player.
                 w.evaluateJavascript("(function(){" + pick + "if(!v)return '';var t=Math.floor(v.currentTime);v.pause();return t+','+Math.floor(v.duration||0)+','+location.href;})()") { r ->

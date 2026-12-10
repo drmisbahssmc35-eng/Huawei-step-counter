@@ -105,7 +105,7 @@ private fun OrthoApproachStt() {
         SimpleTimeTracker.cache.value.activities.firstOrNull { it.name.contains("approach", ignoreCase = true) || it.name.contains("অ্যাপ্রোচ") }
     }
     DisposableEffect(Unit) {
-        val startedByUs = act != null && !SimpleTimeTracker.isRunning(act.id)
+        val startedByUs = act != null && com.progresspal.app.data.AutoTimers.on("approach") && !SimpleTimeTracker.isRunning(act.id)
         if (startedByUs) SimpleTimeTracker.start(act!!, "Ortho Approach Guru")
         onDispose { if (startedByUs && SimpleTimeTracker.isRunning(act!!.id)) SimpleTimeTracker.toggle(act) }
     }

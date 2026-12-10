@@ -94,7 +94,7 @@ private fun ArthroStt() {
         listOf("arthroscopy", "arthro").firstNotNullOfOrNull { w -> acts.firstOrNull { it.name.contains(w, ignoreCase = true) } }
     }
     DisposableEffect(Unit) {
-        val startedByUs = act != null && !SimpleTimeTracker.isRunning(act.id)
+        val startedByUs = act != null && com.progresspal.app.data.AutoTimers.on("arthro") && !SimpleTimeTracker.isRunning(act.id)
         if (startedByUs) SimpleTimeTracker.start(act!!, "Arthroscopy Master")
         onDispose { if (startedByUs && SimpleTimeTracker.isRunning(act!!.id)) SimpleTimeTracker.toggle(act) }
     }

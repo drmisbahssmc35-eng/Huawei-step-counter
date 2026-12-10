@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -84,6 +85,7 @@ fun HomeScreen(
     onOpenCompleted: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenTimeTracker: () -> Unit,
+    onOpenAutoTimers: () -> Unit = {},
     onOpenPortfolio: () -> Unit,
     onOpenWatch: () -> Unit,
     onOpenOrtho: () -> Unit,
@@ -158,6 +160,8 @@ fun HomeScreen(
             LinkCard(Icons.Filled.Insights, Brand.purple, "বিশ্লেষণ (Analysis)", "বিশেষজ্ঞদের চোখে আপনার কাজ ও টাকা · প্রতি ঘণ্টায়", onOpenBnAnalysis)
             LinkCard(Icons.Filled.SportsMartialArts, Brand.coral, "Time vs Task Challenge", "Beat the clock, complete your tasks!", onOpenChallenge)
             LinkCard(Icons.Filled.Timeline, Brand.blue, "Project Portfolio", "All ongoing projects on one timeline", onOpenPortfolio)
+            val autoOn by com.progresspal.app.data.AutoTimers.state.collectAsStateWithLifecycle()
+            LinkCard(Icons.Filled.Tune, Brand.amber, "Automatic timers", "Auto start/stop STT tasks · ${com.progresspal.app.data.AutoTimers.FEATURES.count { autoOn[it.key] ?: true }} of ${com.progresspal.app.data.AutoTimers.FEATURES.size} features on", onOpenAutoTimers)
             LinkCard(Icons.Filled.OndemandVideo, Brand.coral, "Vinay Watch Tracker", "Dr. Vinay Singh's videos · watch time, streaks, ranks", onOpenWatch)
             LinkCard(Icons.Filled.Quiz, Brand.green, "Orthopaedic Genius", "AI ortho MCQ exams · daily goal, streaks, ranks", onOpenOrtho)
             LinkCard(Icons.AutoMirrored.Filled.MenuBook, Brand.blue, "Reading Tracker", "Read PDF books · stamp date & time · pages per day", onOpenReading)

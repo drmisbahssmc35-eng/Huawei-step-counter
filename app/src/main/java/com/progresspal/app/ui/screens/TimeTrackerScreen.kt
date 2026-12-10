@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -117,7 +118,7 @@ private fun clock(ms: Long, is24: Boolean): String =
 private fun LocalDate.startMs(): Long = atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
 @Composable
-fun TimeTrackerScreen(app: AppData, onBack: () -> Unit) {
+fun TimeTrackerScreen(app: AppData, onBack: () -> Unit, onOpenAutoTimers: () -> Unit = {}) {
     val ctx = LocalContext.current
     val cache by SimpleTimeTracker.cache.collectAsStateWithLifecycle()
     val status by SimpleTimeTracker.status.collectAsStateWithLifecycle()
@@ -141,6 +142,7 @@ fun TimeTrackerScreen(app: AppData, onBack: () -> Unit) {
                     fontSize = 12.sp, color = Pal.c.mutedForeground,
                 )
             }
+            IconButton(onClick = onOpenAutoTimers) { Icon(Icons.Filled.Tune, "Automatic timers", tint = Pal.c.foreground) }
             IconButton(onClick = { SimpleTimeTracker.syncSoon(7) }) { Icon(Icons.Filled.Refresh, "Sync now", tint = Pal.c.foreground) }
             IconButton(onClick = { SimpleTimeTracker.openApp(ctx) }) {
                 Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open Simple Time Tracker", tint = Pal.c.foreground)

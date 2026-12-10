@@ -152,7 +152,7 @@ private fun ReadingStt(space: String, bookId: Long, bookTitle: String?) {
     androidx.lifecycle.compose.LifecycleStartEffect(act?.name, bookId) {
         var started: com.progresspal.app.data.SttActivity? = null
         val a = act
-        if (a != null && !SimpleTimeTracker.isRunning(a.id)) {
+        if (a != null && com.progresspal.app.data.AutoTimers.on(space) && !SimpleTimeTracker.isRunning(a.id)) {
             SimpleTimeTracker.start(a, bookTitle)
             SpaceActivity.setRunning(ctx, space, a.name)
             started = a

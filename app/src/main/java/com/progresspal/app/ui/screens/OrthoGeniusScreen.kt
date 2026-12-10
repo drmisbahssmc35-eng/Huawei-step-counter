@@ -526,7 +526,7 @@ private fun SttRecording(ctx: Context, comment: String, active: Boolean = true) 
     var startedByUs by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (act == null) toast(ctx, "Tip: add a \"Study with Orthopaedic Genius App\" activity in Simple Time Tracker to record study time") }
     LaunchedEffect(active) {
-        if (active && act != null && !SimpleTimeTracker.isRunning(act.id)) { SimpleTimeTracker.start(act, comment); startedByUs = true }
+        if (active && act != null && com.progresspal.app.data.AutoTimers.on("ortho") && !SimpleTimeTracker.isRunning(act.id)) { SimpleTimeTracker.start(act, comment); startedByUs = true }
         if (!active && startedByUs && act != null && SimpleTimeTracker.isRunning(act.id)) { SimpleTimeTracker.toggle(act); startedByUs = false }
     }
     DisposableEffect(Unit) {

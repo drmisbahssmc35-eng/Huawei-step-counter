@@ -307,7 +307,7 @@ private fun PlayerDialog(v: WVideo, onClose: () -> Unit) {
     var startedByUs by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (act == null) toast(ctx, "Tip: add a \"Dr. Vinay Sing Video\" activity in Simple Time Tracker to record watching on the timeline")
-        else if (!com.progresspal.app.data.SimpleTimeTracker.isRunning(act.id)) {
+        else if (com.progresspal.app.data.AutoTimers.on("watch") && !com.progresspal.app.data.SimpleTimeTracker.isRunning(act.id)) {
             com.progresspal.app.data.SimpleTimeTracker.start(act, v.title)
             startedByUs = true
         }

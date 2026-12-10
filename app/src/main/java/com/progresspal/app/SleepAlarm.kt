@@ -97,6 +97,8 @@ object SleepAlarm {
 
     /** Stops the Sleep activity in Simple Time Tracker, if it is running. */
     internal fun stopSleepActivity(c: Context) {
+        com.progresspal.app.data.AutoTimers.init(c)
+        if (!com.progresspal.app.data.AutoTimers.on("sleep")) return
         SimpleTimeTracker.init(c.applicationContext)
         val stt = SimpleTimeTracker.cache.value
         stt.running.mapNotNull { r -> stt.activities.firstOrNull { it.id == r.id } }.filter { isSleep(it.name) }

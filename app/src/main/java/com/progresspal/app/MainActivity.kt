@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         AppStore.init(applicationContext)
         com.progresspal.app.ui.components.Sounds.init(applicationContext)
         com.progresspal.app.data.SimpleTimeTracker.init(applicationContext)
+        com.progresspal.app.data.AutoTimers.init(applicationContext)
         com.progresspal.app.data.Planner.init(applicationContext)
         com.progresspal.app.data.DailyOrder.init(applicationContext)
         com.progresspal.app.data.Portfolio.init(applicationContext)
@@ -170,6 +171,7 @@ fun App() {
                 onOpenCompleted = { nav.navigate("completed") },
                 onOpenBackup = { nav.navigate("backup") },
                 onOpenTimeTracker = { nav.navigate("timetracker") },
+                onOpenAutoTimers = { nav.navigate("autotimers") },
                 onOpenPortfolio = { nav.navigate("portfolio") },
                 onOpenWatch = { nav.navigate("watch") },
                 onOpenOrtho = { nav.navigate("ortho") },
@@ -224,7 +226,8 @@ fun App() {
         composable("ptasks/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             com.progresspal.app.ui.screens.ProjectTasksScreen(data, entry.arguments?.getString("id") ?: "", back)
         }
-        composable("timetracker") { com.progresspal.app.ui.screens.TimeTrackerScreen(data, back) }
+        composable("autotimers") { com.progresspal.app.ui.screens.AutoTimersScreen(back) }
+        composable("timetracker") { com.progresspal.app.ui.screens.TimeTrackerScreen(data, back) { nav.navigate("autotimers") } }
     }
     // On every page: a small button that opens Simple Time Tracker…
     com.progresspal.app.ui.components.SttLauncherFab()

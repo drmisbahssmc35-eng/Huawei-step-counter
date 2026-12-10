@@ -159,7 +159,7 @@ private fun ZikirStt() {
     val first = remember { d.hourly.values.sum() }
     val total = d.hourly.values.sum()
     androidx.compose.runtime.LaunchedEffect(total) {
-        if (act != null && !startedByUs.value && total > first && !SimpleTimeTracker.isRunning(act.id)) {
+        if (act != null && com.progresspal.app.data.AutoTimers.on("zikir") && !startedByUs.value && total > first && !SimpleTimeTracker.isRunning(act.id)) {
             SimpleTimeTracker.start(act, "Tasbih"); startedByUs.value = true
         }
     }
