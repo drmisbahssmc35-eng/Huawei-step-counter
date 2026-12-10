@@ -594,7 +594,7 @@ private fun TaskTreePicker(onPick: (Pick) -> Unit, onDismiss: () -> Unit) {
             when (mode) {
                 null -> Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("What do you want a weekly goal for?", color = Pal.c.mutedForeground, fontSize = 14.sp)
-                    ModeButton("📁", "Project tasks", "Unfinished tasks and subtasks from Project Progress", Color(0xFF2979FF)) { mode = "project" }
+                    ModeButton("📁", "Project tasks", "Tasks and subtasks from Project Progress tracker", Color(0xFF2979FF)) { mode = "project" }
                     ModeButton("🔁", "Daily tasks", "All your Simple Time Tracker tasks", Color(0xFF00C853)) { mode = "daily" }
                 }
                 "daily" -> {
@@ -630,6 +630,8 @@ private fun TaskTreePicker(onPick: (Pick) -> Unit, onDismiss: () -> Unit) {
                     val tree = remember(ppt) { com.progresspal.app.ppt.Tree(ppt) }
                     val q = query.trim()
                     val projects = tree.kids(null).filter { tree.progress(it) < 1f && pptMatches(it, tree, q) }
+                    // Projects start opened, so their tasks show straight away.
+                    LaunchedEffect(tree) { tree.kids(null).forEach { if ("ppt${it.id}" !in open) open["ppt${it.id}"] = true } }
                     OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (projects.isEmpty()) Text(
