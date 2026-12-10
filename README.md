@@ -120,3 +120,7 @@ Home → Weekly Goals. A week runs from **Saturday 12:00 am to Friday 11:59:59 p
 - Each goal card looks like Project Progress: the blue chevron bar is the weekly goal split into 7 parts (15m, 30m … 105m), filling as you go; the red bar is the week's time passing Sat → Fri, with a countdown to the end of the week.
 - Progress fills itself: minutes from time tracked in Simple Time Tracker on the activity of the same name (or one you choose); numbers from ticking the task each day (recurring tasks per date), tasks of a project, ticked subtasks, or records of a chosen STT activity. − / + on each day corrects it by hand.
 - **কেমন যাচ্ছে আপনার এই সপ্তাহ:** this week vs last week up to the same day, per goal, plus an AI specialist comment (encouragement when it's better; reasons and suggestions when it's worse). Tap a goal for its own day-by-day comparison, comment and AI advice. The AI uses the same key as বিশ্লেষণ (Analysis).
+
+## Updating the app
+
+Home → **App update** (it turns into **🆕 Update Progress Pal** when a newer build is on GitHub). Progress Pal downloads the APK itself, checks that the whole file arrived, then Android asks you to tap Update; your data stays. The first time, Android asks you to allow "Install unknown apps" for Progress Pal. If Android refuses, the exact reason is shown (not enough storage, blocked by Auto Blocker / Play Protect, different signing key, damaged file).

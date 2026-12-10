@@ -158,6 +158,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AppUpdateCard()
             LinkCard(Icons.Filled.Insights, Brand.purple, "বিশ্লেষণ (Analysis)", "বিশেষজ্ঞদের চোখে আপনার কাজ ও টাকা · প্রতি ঘণ্টায়", onOpenBnAnalysis)
             val wg by com.progresspal.app.data.WeeklyGoals.data.collectAsStateWithLifecycle()
             LinkCard(

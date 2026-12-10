@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Wake-up alarm / Azan: the big STOP screen over the lock screen -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- In-app update: installs the latest Progress Pal APK downloaded from GitHub. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Screen Time: Android's app-usage records (the user turns on "Usage access" in Settings). -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
@@ -78,6 +80,7 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".data.UpdateReceiver" android:exported="false" />
         <receiver
             android:name=".ProgressWidget"
             android:exported="true"
