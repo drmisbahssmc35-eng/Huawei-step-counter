@@ -17,7 +17,10 @@ import java.util.UUID
 enum class GoalKind { MINUTES, COUNT }
 
 @Serializable
-enum class GoalTarget { PROJECT, TASK, SUBTASK, ACTIVITY }
+enum class GoalTarget { PROJECT, TASK, SUBTASK, ACTIVITY, PPT }
+
+/** How a goal's target is named on screen. */
+fun GoalTarget.label(): String = if (this == GoalTarget.PPT) "PROJECT PROGRESS" else name
 
 /** A weekly goal on a project, a task or a subtask: e.g. Exercise 15 min a day = 105 min a week, or Fajr 1 a day = 7 a week. */
 @Serializable
@@ -58,7 +61,13 @@ object WeeklyGoals {
     private val _data = MutableStateFlow(WeeklyGoalData())
     val data: StateFlow<WeeklyGoalData> = _data
 
+    /** Items of the Project Progress tracker (projects, tasks, subtasks), re-read when Weekly Goals opens. */
+    private val _ppt = MutableStateFlow<List<com.progresspal.app.ppt.Node>>(emptyList())
+    val ppt: StateFlow<List<com.progresspal.app.ppt.Node>> = _ppt
+    fun refreshPpt(c: Context) { runCatching { com.progresspal.app.ppt.loadPptNodes(c) }.onSuccess { _ppt.value = it } }
+
     fun init(c: Context) {
+        refreshPpt(c)
         if (::file.isInitialized) return
         file = File(c.applicationContext.filesDir, "weekly_goals.json")
         if (file.exists()) runCatching { _data.value = json.decodeFromString<WeeklyGoalData>(file.readText()) }
@@ -114,14 +123,14 @@ object WeeklyGoals {
     private fun taskIds(g: WeeklyGoal, app: AppData): List<String> = when (g.target) {
         GoalTarget.PROJECT -> app.projects.firstOrNull { it.id == g.targetId }?.tasks?.filter { it.sourceTaskId == null }?.map { it.id }.orEmpty()
         GoalTarget.TASK -> listOf(g.targetId)
-        GoalTarget.SUBTASK, GoalTarget.ACTIVITY -> emptyList()
+        GoalTarget.SUBTASK, GoalTarget.ACTIVITY, GoalTarget.PPT -> emptyList()
     }
 
     /** Simple Time Tracker activities counted for a goal. */
     fun activities(g: WeeklyGoal, app: AppData = AppStore.data.value, c: SttCache = SimpleTimeTracker.cache.value): List<SttActivity> {
         g.activityId?.let { id -> return listOfNotNull(c.activities.firstOrNull { it.id == id }) }
         val titles = when (g.target) {
-            GoalTarget.SUBTASK -> listOf(g.title)
+            GoalTarget.SUBTASK, GoalTarget.PPT -> listOf(g.title)
             else -> taskIds(g, app).mapNotNull { id -> app.projects.flatMap { it.tasks }.firstOrNull { it.id == id }?.title }
         }
         val ids = taskIds(g, app).toSet()
@@ -149,6 +158,16 @@ object WeeklyGoals {
                         if (date == LocalDate.now() && c.running.any { it.id == g.activityId }) 1 else 0
                     // A task paired with the activity: ticking the task counts too (whichever is more that day).
                     maxOf(recs, taskIds(g, app).count { taskDone(app, it, date) })
+                }
+                g.target == GoalTarget.PPT -> {
+                    // Items ticked that day: the item itself, or the subtasks under it (leaves only).
+                    val nodes = _ppt.value
+                    val id = g.targetId.toLongOrNull()
+                    val out = mutableListOf<com.progresspal.app.ppt.Node>()
+                    var level = nodes.filter { it.id == id }
+                    while (level.isNotEmpty()) { out += level; val ids = level.map { it.id }.toSet(); level = nodes.filter { it.parentId in ids } }
+                    val parents = nodes.mapNotNull { it.parentId }.toSet()
+                    out.count { it.id !in parents && it.done && onDay(it.doneAt, date) }
                 }
                 g.target == GoalTarget.SUBTASK -> (subtree(g.targetId, s) + listOfNotNull(s.items.firstOrNull { it.id == g.targetId }))
                     .count { it.done && onDay(it.doneAt, date) }

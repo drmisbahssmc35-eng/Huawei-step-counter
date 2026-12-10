@@ -57,6 +57,7 @@ import com.progresspal.app.data.AppStore
 import com.progresspal.app.data.ClaudeAnalysis
 import com.progresspal.app.data.GoalKind
 import com.progresspal.app.data.GoalTarget
+import com.progresspal.app.data.label
 import com.progresspal.app.data.SimpleTimeTracker
 import com.progresspal.app.data.Subtasks
 import com.progresspal.app.data.WeeklyGoal
@@ -115,7 +116,9 @@ fun WeeklyGoalsScreen(onBack: () -> Unit) {
 
     val ws = WeeklyGoals.weekStart().plusWeeks(offset.toLong())
     // Tie the numbers to the data they come from.
-    val tick = Triple(app.hashCode(), subs.hashCode(), stt.hashCode())
+    val pptNodes by WeeklyGoals.ppt.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { WeeklyGoals.refreshPpt(ctx); onPauseOrDispose { } }
+    val tick = Triple(app.hashCode(), subs.hashCode(), stt.hashCode() * 31 + pptNodes.hashCode())
 
     Box(Modifier.fillMaxSize().background(Pal.c.background)) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -214,7 +217,7 @@ private fun GoalCard(g: WeeklyGoal, ws: LocalDate, now: Long, color: Color, tick
                 Text(g.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Pal.c.foreground, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        g.target.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+                        g.target.label(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color).padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                     Spacer(Modifier.width(8.dp))
@@ -428,6 +431,7 @@ private fun GoalDetail(g: WeeklyGoal, ws: LocalDate, tick: Any, onEdit: () -> Un
                             g.kind == GoalKind.MINUTES -> "time tracked in Simple Time Tracker" + WeeklyGoals.activities(g).takeIf { it.isNotEmpty() }?.let { " (${it.joinToString { a -> a.name }})" }.orEmpty()
                             g.activityId != null -> "Simple Time Tracker records"
                             g.target == GoalTarget.SUBTASK -> "ticked subtasks"
+                            g.target == GoalTarget.PPT -> "items ticked in Project Progress"
                             else -> "ticked tasks"
                         } + ". Use − / + to correct a day" + if (g.kind == GoalKind.MINUTES) " (5 minutes each)." else ".",
                         color = Pal.c.mutedForeground, fontSize = 11.sp,
@@ -498,7 +502,7 @@ private fun GoalEditor(existing: WeeklyGoal?, onDone: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(p.target.name, color = WAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(p.target.label(), color = WAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(p.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Text("Change", color = WAccent, fontSize = 12.sp)
@@ -533,6 +537,7 @@ private fun GoalEditor(existing: WeeklyGoal?, onDone: () -> Unit) {
                         p.target == GoalTarget.SUBTASK -> "ticking this subtask / its subtasks"
                         p.target == GoalTarget.PROJECT -> "tasks of this project ticked each day"
                         p.target == GoalTarget.ACTIVITY -> "Simple Time Tracker records"
+                        p.target == GoalTarget.PPT -> "ticking this item / its subtasks in Project Progress"
                         else -> "ticking this task each day"
                     },
                     fontSize = 12.sp, color = Pal.c.mutedForeground,
@@ -569,8 +574,8 @@ private fun GoalEditor(existing: WeeklyGoal?, onDone: () -> Unit) {
 @Composable
 private fun TaskTreePicker(onPick: (Pick) -> Unit, onDismiss: () -> Unit) {
     val app by AppStore.data.collectAsStateWithLifecycle()
-    val subs by Subtasks.data.collectAsStateWithLifecycle()
     val stt by SimpleTimeTracker.cache.collectAsStateWithLifecycle()
+    val ppt by WeeklyGoals.ppt.collectAsStateWithLifecycle()
     var mode by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val open = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
@@ -589,7 +594,7 @@ private fun TaskTreePicker(onPick: (Pick) -> Unit, onDismiss: () -> Unit) {
             when (mode) {
                 null -> Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("What do you want a weekly goal for?", color = Pal.c.mutedForeground, fontSize = 14.sp)
-                    ModeButton("📁", "Project tasks", "Unfinished tasks of your ongoing projects", Color(0xFF2979FF)) { mode = "project" }
+                    ModeButton("📁", "Project tasks", "Unfinished tasks and subtasks from Project Progress", Color(0xFF2979FF)) { mode = "project" }
                     ModeButton("🔁", "Daily tasks", "All your Simple Time Tracker tasks", Color(0xFF00C853)) { mode = "daily" }
                 }
                 "daily" -> {
@@ -621,28 +626,41 @@ private fun TaskTreePicker(onPick: (Pick) -> Unit, onDismiss: () -> Unit) {
                     }
                 }
                 else -> {
-                    val projects = com.progresspal.app.data.activeProjects(app.projects).filter { it.name != "Daily Tasks" }
+                    // The Project Progress tracker: unfinished projects, tasks and subtasks (any level).
+                    val tree = remember(ppt) { com.progresspal.app.ppt.Tree(ppt) }
                     val q = query.trim()
+                    val projects = tree.kids(null).filter { tree.progress(it) < 1f && pptMatches(it, tree, q) }
                     OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (projects.isEmpty()) Text("No ongoing projects.", color = Pal.c.mutedForeground)
+                        if (projects.isEmpty()) Text(
+                            if (ppt.isEmpty()) "No projects in Project Progress yet." else "No unfinished projects.",
+                            color = Pal.c.mutedForeground,
+                        )
                         projects.forEach { p ->
-                            val tasks = p.tasks.filter { it.sourceTaskId == null && !it.completed }
-                            if (q.isNotEmpty() && !p.name.contains(q, true) && tasks.none { it.title.contains(q, true) } &&
-                                subs.items.none { !it.done && it.title.contains(q, true) }) return@forEach
                             Spacer(Modifier.height(6.dp))
-                            PickRow(0, p.name, "PROJECT", false, p.id, open, { onPick(Pick(GoalTarget.PROJECT, p.id, p.name)) })
-                            if (tasks.isEmpty()) Text("All tasks done", color = Pal.c.mutedForeground, fontSize = 12.sp, modifier = Modifier.padding(start = 40.dp))
-                            tasks.forEach { t ->
-                                val kids = Subtasks.children(t.id, subs).any { !it.done }
-                                if (q.isEmpty() || t.title.contains(q, true) || p.name.contains(q, true)) PickRow(1, t.title, "TASK", kids, t.id, open, { onPick(Pick(GoalTarget.TASK, t.id, t.title)) })
-                                if (kids && (open[t.id] == true || q.isNotEmpty())) SubRows(t.id, 2, subs, q, open, onPick)
-                            }
+                            val kids = tree.kids(p.id).any { tree.progress(it) < 1f }
+                            PickRow(0, p.title, "PROJECT", kids, "ppt${p.id}", open, { onPick(Pick(GoalTarget.PPT, p.id.toString(), p.title)) })
+                            if (!kids) Text("All tasks done", color = Pal.c.mutedForeground, fontSize = 12.sp, modifier = Modifier.padding(start = 40.dp))
+                            if (kids && (open["ppt${p.id}"] == true || q.isNotEmpty())) PptRows(p.id, 1, tree, q, open, onPick)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** True when [n] or anything under it contains [q]. */
+private fun pptMatches(n: com.progresspal.app.ppt.Node, tree: com.progresspal.app.ppt.Tree, q: String): Boolean =
+    q.isEmpty() || n.title.contains(q, true) || tree.kids(n.id).any { pptMatches(it, tree, q) }
+
+@Composable
+private fun PptRows(parentId: Long, level: Int, tree: com.progresspal.app.ppt.Tree, q: String, open: MutableMap<String, Boolean>, onPick: (Pick) -> Unit) {
+    tree.kids(parentId).filter { tree.progress(it) < 1f && pptMatches(it, tree, q) }.forEach { n ->
+        val kids = tree.kids(n.id).any { tree.progress(it) < 1f }
+        val tag = com.progresspal.app.ppt.levelNames.getOrElse(level) { "Subtask" }.uppercase()
+        PickRow(level, n.title, tag, kids, "ppt${n.id}", open, { onPick(Pick(GoalTarget.PPT, n.id.toString(), n.title)) })
+        if (kids && (open["ppt${n.id}"] == true || q.isNotEmpty())) PptRows(n.id, level + 1, tree, q, open, onPick)
     }
 }
 
@@ -682,11 +700,3 @@ private fun PickRow(level: Int, title: String, tag: String, hasKids: Boolean, ke
     }
 }
 
-@Composable
-private fun SubRows(parentId: String, level: Int, subs: com.progresspal.app.data.SubtaskData, q: String, open: MutableMap<String, Boolean>, onPick: (Pick) -> Unit) {
-    Subtasks.children(parentId, subs).filter { !it.done }.forEach { s ->
-        val kids = Subtasks.children(s.id, subs).any { !it.done }
-        if (q.isEmpty() || s.title.contains(q, true)) PickRow(level, s.title, "SUBTASK", kids, s.id, open, { onPick(Pick(GoalTarget.SUBTASK, s.id, s.title)) })
-        if (kids && (open[s.id] == true || q.isNotEmpty())) SubRows(s.id, level + 1, subs, q, open, onPick)
-    }
-}
