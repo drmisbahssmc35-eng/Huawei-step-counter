@@ -87,54 +87,81 @@ fun IslamicBookTrackerScreen(onBack: () -> Unit) {
     }
 }
 
-/** Which Simple Time Tracker activity each book is recorded as (book id → activity id). */
-private object BookActivities {
+/**
+ * Which Simple Time Tracker activity each tracker records as (one for all its books), plus the one a
+ * reader started, so it can still be stopped if the app was closed while reading.
+ */
+private object SpaceActivity {
     private fun prefs(ctx: android.content.Context, space: String) =
         ctx.getSharedPreferences(if (space == "reading") "reading_stt" else "${space}_stt", android.content.Context.MODE_PRIVATE)
-    fun get(ctx: android.content.Context, space: String, bookId: Long): Long? = prefs(ctx, space).getLong("book_$bookId", -1L).takeIf { it >= 0 }
-    fun set(ctx: android.content.Context, space: String, bookId: Long, activityId: Long) = prefs(ctx, space).edit().putLong("book_$bookId", activityId).apply()
-}
-
-/** Default activity for a book: hadith books (Riyad-us-Saliheen, Bukhari, Muslim…) → the Hadith activity; else a reading one. */
-private fun defaultActivity(title: String, acts: List<com.progresspal.app.data.SttActivity>, hadithSpace: Boolean = false, islamicSpace: Boolean = false): com.progresspal.app.data.SttActivity? {
-    if (islamicSpace) listOf("islamic book", "islamic", "deen", "দ্বীন", "ইসলাম")
-        .firstNotNullOfOrNull { w -> acts.firstOrNull { it.name.contains(w, ignoreCase = true) } }?.let { return it }
-    if (hadithSpace) acts.firstOrNull {
-        it.name.contains("hadith", true) || it.name.contains("hadis", true) || it.name.contains("হাদিস") || it.name.contains("হাদীস")
-    }?.let { return it }
-    val t = title.lowercase()
-    val hadithBook = listOf("riyad", "riyaz", "saliheen", "salihin", "hadith", "hadis", "bukhari", "muslim", "tirmidhi", "tirmizi", "abu dawud", "nasai", "ibn majah", "mishkat")
-        .any { it in t }
-    if (hadithBook) acts.firstOrNull { it.name.contains("hadith", true) || it.name.contains("hadis", true) }?.let { return it }
-    return listOf("reading tracker", "pdf book", "reading", "book", "pdf", "read")
-        .firstNotNullOfOrNull { w -> acts.firstOrNull { it.name.contains(w, ignoreCase = true) } }
+    fun get(ctx: android.content.Context, space: String): String? = prefs(ctx, space).getString("activity", null)
+    fun set(ctx: android.content.Context, space: String, name: String) = prefs(ctx, space).edit().putString("activity", name).apply()
+    fun running(ctx: android.content.Context, space: String): String? = prefs(ctx, space).getString("running", null)
+    fun setRunning(ctx: android.content.Context, space: String, name: String?) = prefs(ctx, space).edit().putString("running", name).apply()
 }
 
 /**
- * While a book is open in the reader, runs its Simple Time Tracker activity (chosen per book with the
- * chip at the top; Riyad-us-Saliheen and other hadith books default to the Hadith activity) with the
- * book title as comment, and stops it when the reader closes. A timer it didn't start is left alone.
+ * Default activity per tracker: Hadith → "Al Hadith" (any Hadith / Hadis / হাদিস activity);
+ * Islamic books → an Islamic book / Deen activity; Reading Tracker → "Motivational books".
+ */
+private fun defaultActivity(space: String, acts: List<com.progresspal.app.data.SttActivity>): com.progresspal.app.data.SttActivity? {
+    fun find(words: List<String>, not: List<String>) = words.firstNotNullOfOrNull { w ->
+        acts.firstOrNull { a -> a.name.contains(w, true) && not.none { a.name.contains(it, true) } }
+    }
+    return when (space) {
+        "hadith" -> find(listOf("al hadith", "al-hadith", "al hadis", "al-hadis", "hadith", "hadis", "হাদিস", "হাদীস"), listOf("lecture", "listen"))
+        "islamic" -> find(
+            listOf("islamic book", "reading islamic", "islamic reading", "islamic", "deen", "দ্বীন", "ইসলাম"),
+            listOf("lecture", "listen", "quran", "hadith", "hadis"),
+        )
+        else -> find(
+            listOf("motivational", "motivation", "reading book", "reading", "book", "pdf", "read"),
+            listOf("islamic", "hadith", "hadis", "quran", "lecture"),
+        )
+    }
+}
+
+/** Stops a timer a reader started but couldn't stop (the app was closed while reading). */
+@Composable
+private fun StopLeftoverReading(space: String) {
+    val ctx = LocalContext.current
+    LaunchedEffect(space) {
+        val name = SpaceActivity.running(ctx, space) ?: return@LaunchedEffect
+        val a = SimpleTimeTracker.cache.value.activities.firstOrNull { it.name == name } ?: com.progresspal.app.data.SttActivity(-7L, name)
+        runCatching { SimpleTimeTracker.stop(a) }
+        SpaceActivity.setRunning(ctx, space, null)
+    }
+}
+
+/**
+ * While a book is open on screen, runs the tracker's Simple Time Tracker activity (Al Hadith, Islamic
+ * books, Motivational books…) with the book title as comment. It stops when the book is closed or the
+ * app goes to the background, and starts again on return. Progress Pal's task of the same name follows
+ * it. A timer that was already running before is left alone.
  */
 @Composable
 private fun ReadingStt(space: String, bookId: Long, bookTitle: String?) {
     if (bookTitle == null) return
     val ctx = LocalContext.current
-    val acts = remember { SimpleTimeTracker.cache.value.activities }
-    var act by remember(bookId) {
-        mutableStateOf(BookActivities.get(ctx, space, bookId)?.let { id -> acts.firstOrNull { it.id == id } } ?: defaultActivity(bookTitle, acts, space == "hadith", space == "islamic"))
-    }
-    var startedId by remember { mutableStateOf<Long?>(null) }
+    val cache by SimpleTimeTracker.cache.collectAsStateWithLifecycle()
+    val acts = cache.activities
+    var chosen by remember { mutableStateOf(SpaceActivity.get(ctx, space)) }
+    val act = chosen?.let { n -> acts.firstOrNull { it.name == n } ?: com.progresspal.app.data.SttActivity(-7L, n) }
+        ?: defaultActivity(space, acts)
     var picking by remember { mutableStateOf(false) }
-    LaunchedEffect(act?.id) {
-        val a = act ?: return@LaunchedEffect
-        // Switching activity: stop the one this reader started.
-        startedId?.takeIf { it != a.id }?.let { old -> acts.firstOrNull { it.id == old }?.let { if (SimpleTimeTracker.isRunning(it.id)) SimpleTimeTracker.toggle(it) } }
-        startedId = null
-        if (!SimpleTimeTracker.isRunning(a.id)) { SimpleTimeTracker.start(a, bookTitle); startedId = a.id }
-    }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose {
-            startedId?.let { id -> acts.firstOrNull { it.id == id }?.let { if (SimpleTimeTracker.isRunning(it.id)) SimpleTimeTracker.toggle(it) } }
+    androidx.lifecycle.compose.LifecycleStartEffect(act?.name, bookId) {
+        var started: com.progresspal.app.data.SttActivity? = null
+        val a = act
+        if (a != null && !SimpleTimeTracker.isRunning(a.id)) {
+            SimpleTimeTracker.start(a, bookTitle)
+            SpaceActivity.setRunning(ctx, space, a.name)
+            started = a
+        }
+        onStopOrDispose {
+            started?.let { s ->
+                runCatching { SimpleTimeTracker.stop(s) }
+                SpaceActivity.setRunning(ctx, space, null)
+            }
         }
     }
     androidx.compose.foundation.layout.Box(
@@ -155,9 +182,9 @@ private fun ReadingStt(space: String, bookId: Long, bookTitle: String?) {
     }
     if (picking) com.progresspal.app.ui.screens.ActivityPicker(
         acts, act?.id,
-        onPick = { a -> BookActivities.set(ctx, space, bookId, a.id); act = a; picking = false },
+        onPick = { a -> SpaceActivity.set(ctx, space, a.name); chosen = a.name; picking = false },
         onDismiss = { picking = false },
-        title = "Record this book as",
+        title = "Record reading in this tracker as",
     )
 }
 
@@ -173,6 +200,7 @@ private fun App(space: ReadingSpace, incoming: Uri?, consumeIncoming: () -> Unit
     val ctxApp = LocalContext.current.applicationContext as android.app.Application
     val vm: MainViewModel = viewModel(key = "reading-main-${space.key}", factory = viewModelFactory { initializer { MainViewModel(ctxApp, space) } })
     val moveTargets = ReadingGraph.all.filter { it.key != space.key }
+    StopLeftoverReading(space.key)
     val stats by vm.stats.collectAsStateWithLifecycle()
     val pendingImport by vm.pendingImport.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
