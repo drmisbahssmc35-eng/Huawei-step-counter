@@ -61,7 +61,6 @@ import com.progresspal.app.data.SimpleTimeTracker
 import com.progresspal.app.data.Subtasks
 import com.progresspal.app.data.WeeklyGoal
 import com.progresspal.app.data.WeeklyGoals
-import com.progresspal.app.data.isAllRecurring
 import com.progresspal.app.ppt.ChevronBar
 import com.progresspal.app.ppt.ChevronBlue
 import com.progresspal.app.ppt.ChevronRed
@@ -456,11 +455,11 @@ private fun GoalDetail(g: WeeklyGoal, ws: LocalDate, tick: Any, onEdit: () -> Un
 
 // ---------------- Add / edit ----------------
 
-private data class Pick(val target: GoalTarget, val id: String, val title: String)
+private data class Pick(val target: GoalTarget, val id: String, val title: String, val activityId: Long? = null)
 
 @Composable
 private fun GoalEditor(existing: WeeklyGoal?, onDone: () -> Unit) {
-    var pick by remember { mutableStateOf(existing?.let { Pick(it.target, it.targetId, it.title) }) }
+    var pick by remember { mutableStateOf(existing?.let { Pick(it.target, it.targetId, it.title, it.activityId) }) }
     var picking by remember { mutableStateOf(existing == null) }
     var kind by remember { mutableStateOf(existing?.kind ?: GoalKind.MINUTES) }
     var perDay by remember { mutableStateOf(existing?.perDay?.toString() ?: "15") }
@@ -473,10 +472,15 @@ private fun GoalEditor(existing: WeeklyGoal?, onDone: () -> Unit) {
     if (picking) {
         TaskTreePicker(onPick = {
             pick = it; picking = false
+            if (it.activityId != null || it.target == GoalTarget.ACTIVITY) activityId = it.activityId
             // New goal: minutes when the task has a Simple Time Tracker activity, otherwise a number.
             if (existing == null && !weekEdited) {
                 val probe = WeeklyGoal(target = it.target, targetId = it.id, title = it.title, kind = GoalKind.MINUTES, perDay = 1, perWeek = 7)
-                kind = if (WeeklyGoals.activities(probe).isNotEmpty()) GoalKind.MINUTES else GoalKind.COUNT
+                kind = when {
+                    it.activityId != null -> if (WeeklyGoals.looksTimed(it.activityId)) GoalKind.MINUTES else GoalKind.COUNT
+                    WeeklyGoals.activities(probe).isNotEmpty() -> GoalKind.MINUTES
+                    else -> GoalKind.COUNT
+                }
                 perDay = if (kind == GoalKind.MINUTES) "15" else "1"
                 perWeek = ((perDay.toIntOrNull() ?: 0) * 7).toString()
             }
@@ -528,6 +532,7 @@ private fun GoalEditor(existing: WeeklyGoal?, onDone: () -> Unit) {
                         kind == GoalKind.MINUTES -> "time in the Simple Time Tracker activity with the same name"
                         p.target == GoalTarget.SUBTASK -> "ticking this subtask / its subtasks"
                         p.target == GoalTarget.PROJECT -> "tasks of this project ticked each day"
+                        p.target == GoalTarget.ACTIVITY -> "Simple Time Tracker records"
                         else -> "ticking this task each day"
                     },
                     fontSize = 12.sp, color = Pal.c.mutedForeground,
@@ -585,25 +590,32 @@ private fun TaskTreePicker(onPick: (Pick) -> Unit, onDismiss: () -> Unit) {
                 null -> Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("What do you want a weekly goal for?", color = Pal.c.mutedForeground, fontSize = 14.sp)
                     ModeButton("📁", "Project tasks", "Unfinished tasks of your ongoing projects", Color(0xFF2979FF)) { mode = "project" }
-                    ModeButton("🔁", "Daily tasks", "Your daily task list (like Simple Time Tracker)", Color(0xFF00C853)) { mode = "daily" }
+                    ModeButton("🔁", "Daily tasks", "All your Simple Time Tracker tasks", Color(0xFF00C853)) { mode = "daily" }
                 }
                 "daily" -> {
-                    val tasks = app.projects.filter { it.name == "Daily Tasks" || it.isAllRecurring() }
-                        .flatMap { it.tasks }.filter { it.sourceTaskId == null }.distinctBy { it.id }
+                    // Every Simple Time Tracker activity, in the same order as the Time Tracker screen.
                     val q = query.trim()
+                    val allTasks = remember(app) { app.projects.flatMap { it.tasks }.filter { it.sourceTaskId == null } }
                     OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (tasks.isEmpty()) Text("No daily tasks yet.", color = Pal.c.mutedForeground, modifier = Modifier.padding(8.dp))
-                        tasks.filter { q.isEmpty() || it.title.contains(q, true) }.forEach { t ->
-                            // Look like the matching Simple Time Tracker activity (its icon and colour).
-                            val act = stt.linkedTasks.entries.firstOrNull { it.value == t.id }?.let { e -> stt.activities.firstOrNull { it.id == e.key } }
-                                ?: stt.activities.firstOrNull { com.progresspal.app.data.normName(it.name) == com.progresspal.app.data.normName(t.title) }
-                            val shown = com.progresspal.app.data.SttActivity(act?.id ?: -1L, t.title, act?.icon ?: "", act?.color ?: 0xFF546E7AL)
-                            com.progresspal.app.ui.components.SttActivityRow(shown, onClick = { onPick(Pick(GoalTarget.TASK, t.id, t.title)) }) {
-                                Text(t.repeat.label, color = Color.White.copy(alpha = .85f), fontSize = 11.sp)
+                        if (stt.activities.isEmpty()) Text(
+                            "No Simple Time Tracker activities yet. Open Time Tracker once so Progress Pal can read them.",
+                            color = Pal.c.mutedForeground, modifier = Modifier.padding(8.dp),
+                        )
+                        stt.activities.filter { q.isEmpty() || it.name.contains(q, true) }.forEach { a ->
+                            // The Progress Pal task paired with this activity (if any), so ticking it counts too.
+                            val task = stt.linkedTasks[a.id]?.let { id -> allTasks.firstOrNull { it.id == id } }
+                                ?: allTasks.firstOrNull { com.progresspal.app.data.normName(it.title) == com.progresspal.app.data.normName(a.name) }
+                            com.progresspal.app.ui.components.SttActivityRow(a, onClick = {
+                                onPick(
+                                    if (task != null) Pick(GoalTarget.TASK, task.id, a.name, a.id)
+                                    else Pick(GoalTarget.ACTIVITY, a.id.toString(), a.name, a.id),
+                                )
+                            }) {
+                                task?.let { Text(it.repeat.label, color = Color.White.copy(alpha = .85f), fontSize = 11.sp) }
                             }
                         }
                     }

@@ -17,7 +17,7 @@ import java.util.UUID
 enum class GoalKind { MINUTES, COUNT }
 
 @Serializable
-enum class GoalTarget { PROJECT, TASK, SUBTASK }
+enum class GoalTarget { PROJECT, TASK, SUBTASK, ACTIVITY }
 
 /** A weekly goal on a project, a task or a subtask: e.g. Exercise 15 min a day = 105 min a week, or Fajr 1 a day = 7 a week. */
 @Serializable
@@ -114,7 +114,7 @@ object WeeklyGoals {
     private fun taskIds(g: WeeklyGoal, app: AppData): List<String> = when (g.target) {
         GoalTarget.PROJECT -> app.projects.firstOrNull { it.id == g.targetId }?.tasks?.filter { it.sourceTaskId == null }?.map { it.id }.orEmpty()
         GoalTarget.TASK -> listOf(g.targetId)
-        GoalTarget.SUBTASK -> emptyList()
+        GoalTarget.SUBTASK, GoalTarget.ACTIVITY -> emptyList()
     }
 
     /** Simple Time Tracker activities counted for a goal. */
@@ -130,6 +130,13 @@ object WeeklyGoals {
         return c.activities.filter { it.id in linked || normName(it.name) in names }.distinctBy { it.id }
     }
 
+    /** Minutes if the activity's records usually last a few minutes or more (Exercise), a number if they are quick taps (Fajr). */
+    fun looksTimed(activityId: Long, c: SttCache = SimpleTimeTracker.cache.value): Boolean {
+        val recs = c.days.values.flatten().filter { it.activityId == activityId }
+        if (recs.isEmpty()) return true
+        return recs.sumOf { it.endedAt - it.startedAt } / recs.size >= 3 * 60_000L
+    }
+
     /** Amount on one day: minutes or count, automatic + manual. */
     fun amount(g: WeeklyGoal, date: LocalDate, d: WeeklyGoalData = _data.value, app: AppData = AppStore.data.value,
                s: SubtaskData = Subtasks.data.value, c: SttCache = SimpleTimeTracker.cache.value): Int {
@@ -137,8 +144,12 @@ object WeeklyGoals {
         val auto = when (g.kind) {
             GoalKind.MINUTES -> (activities(g, app, c).sumOf { SimpleTimeTracker.trackedMs(it.id, date, c) } / 60_000L).toInt()
             GoalKind.COUNT -> when {
-                g.activityId != null -> c.days[date.toString()].orEmpty().count { it.activityId == g.activityId } +
-                    if (date == LocalDate.now() && c.running.any { it.id == g.activityId }) 1 else 0
+                g.activityId != null -> {
+                    val recs = c.days[date.toString()].orEmpty().count { it.activityId == g.activityId } +
+                        if (date == LocalDate.now() && c.running.any { it.id == g.activityId }) 1 else 0
+                    // A task paired with the activity: ticking the task counts too (whichever is more that day).
+                    maxOf(recs, taskIds(g, app).count { taskDone(app, it, date) })
+                }
                 g.target == GoalTarget.SUBTASK -> (subtree(g.targetId, s) + listOfNotNull(s.items.firstOrNull { it.id == g.targetId }))
                     .count { it.done && onDay(it.doneAt, date) }
                 else -> taskIds(g, app).count { taskDone(app, it, date) }
