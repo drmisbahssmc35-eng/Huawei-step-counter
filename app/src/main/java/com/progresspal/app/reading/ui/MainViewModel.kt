@@ -107,9 +107,9 @@ class MainViewModel(app: Application, val space: com.progresspal.app.reading.Rea
         repo.update(book.copy(title = title.trim().ifBlank { book.title }, author = author.trim()))
     }
 
-    /** Moves a book to the other tracker (Reading ⇄ Hadith), keeping its pages read and history. */
-    fun moveToOther(book: Book) = viewModelScope.launch {
-        val other = if (space.key == "hadith") ReadingGraph.reading else ReadingGraph.hadith
+    /** Moves a book to another tracker (Reading / Hadith / Islamic books), keeping its pages read and history. */
+    fun moveTo(book: Book, other: com.progresspal.app.reading.ReadingSpace) = viewModelScope.launch {
+        if (other.key == space.key) return@launch
         runCatching { repo.moveTo(book, other.repository) }
             .onSuccess { _messages.send("Moved \"${book.title}\" to ${other.title}") }
             .onFailure { _messages.send("Couldn't move: ${it.message}") }

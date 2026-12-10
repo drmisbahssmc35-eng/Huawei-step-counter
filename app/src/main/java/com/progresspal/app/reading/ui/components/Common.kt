@@ -169,8 +169,8 @@ fun BookListItem(
     onStatus: (BookStatus) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    moveLabel: String? = null,
-    onMove: () -> Unit = {},
+    moveLabels: List<String> = emptyList(),
+    onMove: (Int) -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     Card(
@@ -220,8 +220,10 @@ fun BookListItem(
                     HorizontalDivider()
                     DropdownMenuItem(text = { Text("Edit details") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                         onClick = { menu = false; onEdit() })
-                    if (moveLabel != null) DropdownMenuItem(text = { Text(moveLabel) }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
-                        onClick = { menu = false; onMove() })
+                    moveLabels.forEachIndexed { i, label ->
+                        DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
+                            onClick = { menu = false; onMove(i) })
+                    }
                     DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                         onClick = { menu = false; onDelete() })
                 }

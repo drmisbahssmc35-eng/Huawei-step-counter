@@ -22,6 +22,10 @@ object ReadingGraph {
         private set
     lateinit var hadith: ReadingSpace
         private set
+    lateinit var islamic: ReadingSpace
+        private set
+    /** All trackers, in menu order. */
+    val all: List<ReadingSpace> get() = listOf(reading, hadith, islamic)
     val repository: BookRepository get() = reading.repository
     val settings: Settings get() = reading.settings
 
@@ -37,6 +41,11 @@ object ReadingGraph {
             "hadith", "Hadith Reading Tracker",
             BookRepository(app, AppDatabase.build(app, "hadith_tracker.db").bookDao(), "hadith_"),
             Settings(app, "hadith_settings"),
+        )
+        islamic = ReadingSpace(
+            "islamic", "Islamic Book Reading Tracker",
+            BookRepository(app, AppDatabase.build(app, "islamic_tracker.db").bookDao(), "islamic_"),
+            Settings(app, "islamic_settings"),
         )
     }
 }

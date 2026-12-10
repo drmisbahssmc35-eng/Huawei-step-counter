@@ -89,6 +89,7 @@ fun HomeScreen(
     onOpenOrtho: () -> Unit,
     onOpenReading: () -> Unit,
     onOpenHadith: () -> Unit = {},
+    onOpenIslamicBooks: () -> Unit = {},
     onOpenZikir: () -> Unit,
     onOpenQuran: () -> Unit = {},
     onOpenLectures: () -> Unit = {},
@@ -161,6 +162,7 @@ fun HomeScreen(
             LinkCard(Icons.Filled.Quiz, Brand.green, "Orthopaedic Genius", "AI ortho MCQ exams · daily goal, streaks, ranks", onOpenOrtho)
             LinkCard(Icons.AutoMirrored.Filled.MenuBook, Brand.blue, "Reading Tracker", "Read PDF books · stamp date & time · pages per day", onOpenReading)
             LinkCard(Icons.AutoMirrored.Filled.MenuBook, Brand.green, "Hadith Reading Tracker", "Hadith books · pages per day · goal, streak, statistics", onOpenHadith)
+            LinkCard(Icons.AutoMirrored.Filled.MenuBook, Brand.purple, "Islamic Book Reading Tracker", "Islamic books · pages per day · goal, streak, statistics", onOpenIslamicBooks)
             LinkCard(Icons.Filled.Fingerprint, Brand.green, "Zikir Tracker", "Tasbih counter · hourly to yearly progress", onOpenZikir)
             LinkCard(Icons.Filled.Headphones, Brand.green, "Listening Quran", "Continue where you stopped · daily listening analytics", onOpenQuran)
             LinkCard(Icons.Filled.School, Brand.blue, "Islamic Lectures", "Your topic playlists · watch time from hours to lifetime", onOpenLectures)

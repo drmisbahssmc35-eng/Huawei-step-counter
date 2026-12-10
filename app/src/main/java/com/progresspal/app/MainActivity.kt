@@ -175,6 +175,7 @@ fun App() {
                 onOpenOrtho = { nav.navigate("ortho") },
                 onOpenReading = { nav.navigate("reading") },
                 onOpenHadith = { nav.navigate("hadith") },
+                onOpenIslamicBooks = { nav.navigate("islamicbooks") },
                 onOpenZikir = { nav.navigate("zikir") },
                 onOpenQuran = { nav.navigate("quran") },
                 onOpenLectures = { nav.navigate("lectures") },
@@ -216,6 +217,7 @@ fun App() {
         composable("screentime") { com.progresspal.app.ui.screens.ScreenTimeScreen(back) }
         composable("reading") { com.progresspal.app.reading.ReadingTrackerScreen(back) }
         composable("hadith") { com.progresspal.app.reading.HadithTrackerScreen(back) }
+        composable("islamicbooks") { com.progresspal.app.reading.IslamicBookTrackerScreen(back) }
         composable("ortho") { com.progresspal.app.ui.screens.OrthoGeniusScreen(back) }
         composable("watch") { com.progresspal.app.ui.screens.WatchTrackerScreen(back) }
         composable("portfolio") { com.progresspal.app.ui.screens.PortfolioScreen(data, back) { nav.navigate("ptasks/$it") } }

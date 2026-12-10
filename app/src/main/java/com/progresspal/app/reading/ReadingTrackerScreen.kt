@@ -79,6 +79,14 @@ fun HadithTrackerScreen(onBack: () -> Unit) {
     }
 }
 
+/** Islamic Book Reading Tracker: the same tracker with its own library, goal and statistics for Islamic books. */
+@Composable
+fun IslamicBookTrackerScreen(onBack: () -> Unit) {
+    ReadingTheme {
+        App(ReadingGraph.islamic, null, {}, onBack)
+    }
+}
+
 /** Which Simple Time Tracker activity each book is recorded as (book id → activity id). */
 private object BookActivities {
     private fun prefs(ctx: android.content.Context, space: String) =
@@ -88,7 +96,9 @@ private object BookActivities {
 }
 
 /** Default activity for a book: hadith books (Riyad-us-Saliheen, Bukhari, Muslim…) → the Hadith activity; else a reading one. */
-private fun defaultActivity(title: String, acts: List<com.progresspal.app.data.SttActivity>, hadithSpace: Boolean = false): com.progresspal.app.data.SttActivity? {
+private fun defaultActivity(title: String, acts: List<com.progresspal.app.data.SttActivity>, hadithSpace: Boolean = false, islamicSpace: Boolean = false): com.progresspal.app.data.SttActivity? {
+    if (islamicSpace) listOf("islamic book", "islamic", "deen", "দ্বীন", "ইসলাম")
+        .firstNotNullOfOrNull { w -> acts.firstOrNull { it.name.contains(w, ignoreCase = true) } }?.let { return it }
     if (hadithSpace) acts.firstOrNull {
         it.name.contains("hadith", true) || it.name.contains("hadis", true) || it.name.contains("হাদিস") || it.name.contains("হাদীস")
     }?.let { return it }
@@ -111,7 +121,7 @@ private fun ReadingStt(space: String, bookId: Long, bookTitle: String?) {
     val ctx = LocalContext.current
     val acts = remember { SimpleTimeTracker.cache.value.activities }
     var act by remember(bookId) {
-        mutableStateOf(BookActivities.get(ctx, space, bookId)?.let { id -> acts.firstOrNull { it.id == id } } ?: defaultActivity(bookTitle, acts, space == "hadith"))
+        mutableStateOf(BookActivities.get(ctx, space, bookId)?.let { id -> acts.firstOrNull { it.id == id } } ?: defaultActivity(bookTitle, acts, space == "hadith", space == "islamic"))
     }
     var startedId by remember { mutableStateOf<Long?>(null) }
     var picking by remember { mutableStateOf(false) }
@@ -162,7 +172,7 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
 private fun App(space: ReadingSpace, incoming: Uri?, consumeIncoming: () -> Unit, onExit: () -> Unit) {
     val ctxApp = LocalContext.current.applicationContext as android.app.Application
     val vm: MainViewModel = viewModel(key = "reading-main-${space.key}", factory = viewModelFactory { initializer { MainViewModel(ctxApp, space) } })
-    val hadithSpace = space.key == "hadith"
+    val moveTargets = ReadingGraph.all.filter { it.key != space.key }
     val stats by vm.stats.collectAsStateWithLifecycle()
     val pendingImport by vm.pendingImport.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
@@ -245,8 +255,8 @@ private fun App(space: ReadingSpace, incoming: Uri?, consumeIncoming: () -> Unit
                     onStatus = { b, s -> vm.setStatus(b, s) },
                     onEdit = { editing = it },
                     onDelete = { deleting = it },
-                    moveLabel = if (hadithSpace) "Move to Reading Tracker" else "Move to Hadith Tracker",
-                    onMove = { vm.moveToOther(it) },
+                    moveLabels = moveTargets.map { "Move to ${it.title}" },
+                    onMove = { b, i -> vm.moveTo(b, moveTargets[i]) },
                 )
             }
             composable(Tab.Stats.route) {
