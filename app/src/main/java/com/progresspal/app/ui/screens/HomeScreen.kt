@@ -86,6 +86,7 @@ fun HomeScreen(
     onOpenBackup: () -> Unit,
     onOpenTimeTracker: () -> Unit,
     onOpenAutoTimers: () -> Unit = {},
+    onOpenWeeklyGoals: () -> Unit = {},
     onOpenPortfolio: () -> Unit,
     onOpenWatch: () -> Unit,
     onOpenOrtho: () -> Unit,
@@ -158,6 +159,16 @@ fun HomeScreen(
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LinkCard(Icons.Filled.Insights, Brand.purple, "বিশ্লেষণ (Analysis)", "বিশেষজ্ঞদের চোখে আপনার কাজ ও টাকা · প্রতি ঘণ্টায়", onOpenBnAnalysis)
+            val wg by com.progresspal.app.data.WeeklyGoals.data.collectAsStateWithLifecycle()
+            LinkCard(
+                Icons.Filled.EmojiEvents, Brand.accent, "Weekly Goals",
+                if (wg.goals.isEmpty()) "Minutes or times per week · Sat → Fri · কেমন যাচ্ছে আপনার এই সপ্তাহ"
+                else "${wg.goals.size} goals · this week " + run {
+                    val ws = com.progresspal.app.data.WeeklyGoals.weekStart()
+                    wg.goals.sumOf { g -> (com.progresspal.app.data.WeeklyGoals.week(g, ws).sum() * 100 / g.perWeek.coerceAtLeast(1)).coerceAtMost(100) } / wg.goals.size
+                } + "% done",
+                onOpenWeeklyGoals,
+            )
             LinkCard(Icons.Filled.SportsMartialArts, Brand.coral, "Time vs Task Challenge", "Beat the clock, complete your tasks!", onOpenChallenge)
             LinkCard(Icons.Filled.Timeline, Brand.blue, "Project Portfolio", "All ongoing projects on one timeline", onOpenPortfolio)
             val autoOn by com.progresspal.app.data.AutoTimers.state.collectAsStateWithLifecycle()

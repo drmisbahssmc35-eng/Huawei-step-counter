@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.data.DailyOrder.init(applicationContext)
         com.progresspal.app.data.Portfolio.init(applicationContext)
         com.progresspal.app.data.Subtasks.init(applicationContext)
+        com.progresspal.app.data.WeeklyGoals.init(applicationContext)
         com.progresspal.app.data.WatchTracker.init(applicationContext)
         com.progresspal.app.data.OrthoExam.init(applicationContext)
         com.progresspal.app.data.OrthoCloud.init(applicationContext)
@@ -172,6 +173,7 @@ fun App() {
                 onOpenBackup = { nav.navigate("backup") },
                 onOpenTimeTracker = { nav.navigate("timetracker") },
                 onOpenAutoTimers = { nav.navigate("autotimers") },
+                onOpenWeeklyGoals = { nav.navigate("weeklygoals") },
                 onOpenPortfolio = { nav.navigate("portfolio") },
                 onOpenWatch = { nav.navigate("watch") },
                 onOpenOrtho = { nav.navigate("ortho") },
@@ -226,6 +228,7 @@ fun App() {
         composable("ptasks/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             com.progresspal.app.ui.screens.ProjectTasksScreen(data, entry.arguments?.getString("id") ?: "", back)
         }
+        composable("weeklygoals") { com.progresspal.app.ui.screens.WeeklyGoalsScreen(back) }
         composable("autotimers") { com.progresspal.app.ui.screens.AutoTimersScreen(back) }
         composable("timetracker") { com.progresspal.app.ui.screens.TimeTrackerScreen(data, back) { nav.navigate("autotimers") } }
     }

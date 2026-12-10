@@ -111,3 +111,12 @@ Tap any app to mark it Productive, Neutral or Distracting, or to set a limit. So
 **Reading timers (Simple Time Tracker + Progress Pal):** each reading tracker records as one activity for all its books. Hadith Reading Tracker → **Al Hadith**, Islamic Book Reading Tracker → your Islamic book activity, Reading Tracker → **Motivational books**. Opening a book starts that activity in Simple Time Tracker (and Progress Pal's task of the same name shows it running); closing the book or leaving the app stops it, and coming back starts it again. Change a tracker's activity with the ⏱ chip at the top of the reader.
 
 **Automatic timers (on/off per feature):** Home → Automatic timers (or the ⚙ Tune button in Time Tracker). One switch per feature (Listening Quran, Islamic Lectures, Hadith / Islamic Book / Reading Trackers, Zikir, Orthopaedic Genius, Ortho Approach Guru, Arthroscopy Master, Vinay Watch Tracker, and the sleep alarm's "I'm awake"). On: the feature starts and stops its Simple Time Tracker activity (and Progress Pal's task of the same name) by itself. Off: it leaves the timer alone so you track it by hand. All are on by default.
+
+## Weekly Goals
+
+Home → Weekly Goals. A week runs from **Saturday 12:00 am to Friday 11:59:59 pm**.
+
+- **Add weekly goal** opens the task menu: choose any project, task or subtask. Then set the goal in **minutes** (Exercise 15 min a day → 105 min a week) or as a **number** (Fajr 1 a day → 7 a week; 1 Facebook video a day → 7 a week). The weekly figure is 7 × the daily one unless you change it.
+- Each goal card looks like Project Progress: the blue chevron bar is the weekly goal split into 7 parts (15m, 30m … 105m), filling as you go; the red bar is the week's time passing Sat → Fri, with a countdown to the end of the week.
+- Progress fills itself: minutes from time tracked in Simple Time Tracker on the activity of the same name (or one you choose); numbers from ticking the task each day (recurring tasks per date), tasks of a project, ticked subtasks, or records of a chosen STT activity. − / + on each day corrects it by hand.
+- **কেমন যাচ্ছে আপনার এই সপ্তাহ:** this week vs last week up to the same day, per goal, plus an AI specialist comment (encouragement when it's better; reasons and suggestions when it's worse). Tap a goal for its own day-by-day comparison, comment and AI advice. The AI uses the same key as বিশ্লেষণ (Analysis).

@@ -18,6 +18,8 @@ data class SubTask(
     val title: String,
     val done: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
+    /** When it was last ticked (for weekly goals). */
+    val doneAt: Long? = null,
 )
 
 @Serializable
@@ -64,7 +66,8 @@ object Subtasks {
 
     /** Ticks / unticks a subtask, then lets parents follow (all done → done, any open → open). */
     fun toggle(id: String, app: AppData) {
-        update { d -> d.copy(items = d.items.map { if (it.id == id) it.copy(done = !it.done) else it }) }
+        val now = System.currentTimeMillis()
+        update { d -> d.copy(items = d.items.map { if (it.id == id) it.copy(done = !it.done, doneAt = if (!it.done) now else it.doneAt) else it }) }
         var parent: String? = _data.value.items.firstOrNull { it.id == id }?.parentId
         var guard = 0
         while (parent != null && guard++ < 50) {
@@ -73,7 +76,7 @@ object Subtasks {
             val allDone = kids.isNotEmpty() && kids.all { it.done }
             val sub = _data.value.items.firstOrNull { it.id == pid }
             if (sub != null) {
-                if (sub.done != allDone) update { d -> d.copy(items = d.items.map { if (it.id == sub.id) it.copy(done = allDone) else it }) }
+                if (sub.done != allDone) update { d -> d.copy(items = d.items.map { if (it.id == sub.id) it.copy(done = allDone, doneAt = if (allDone) now else it.doneAt) else it }) }
                 parent = sub.parentId
             } else {
                 // Reached a project task.

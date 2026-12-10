@@ -171,6 +171,60 @@ object ClaudeAnalysis {
         } finally { con.disconnect() }
     }
 
+    // ---- Short comments (Weekly Goals) ----
+
+    /**
+     * Asks the AI for a small JSON answer with string fields [texts] and string-list fields [lists],
+     * using [system] as instructions. Works with either key (Gemini or Claude).
+     */
+    fun askSmall(system: String, user: String, texts: List<String>, lists: List<String>): String {
+        val apiKey = prefs.getString("api_key", null) ?: error("no_key")
+        if (apiKey.startsWith("sk-ant-")) {
+            val props = texts.associateWith { str() } + lists.associateWith { strList() }
+            val sc = JsonOutputFormat.Schema.builder()
+                .putAdditionalProperty("type", JsonValue.from("object"))
+                .putAdditionalProperty("properties", JsonValue.from(props))
+                .putAdditionalProperty("required", JsonValue.from(texts + lists))
+                .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+                .build()
+            val client = AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(Duration.ofMinutes(3)).build()
+            try {
+                val params = MessageCreateParams.builder()
+                    .model(MODEL).maxTokens(8000L).system(system)
+                    .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).format(JsonOutputFormat.builder().schema(sc).build()).build())
+                    .addUserMessage(user).build()
+                val msg = client.messages().create(params)
+                if (msg.stopReason().orElse(null) == StopReason.REFUSAL) error("refusal")
+                val text = msg.content().mapNotNull { b -> b.text().orElse(null)?.text() }.joinToString("")
+                if (text.isBlank()) error("empty_answer")
+                return text
+            } finally { client.close() }
+        }
+        val gProps = linkedMapOf<String, kotlinx.serialization.json.JsonObject>()
+        texts.forEach { gProps[it] = gStr() }
+        lists.forEach { gProps[it] = gList() }
+        val body = buildJsonObject {
+            put("systemInstruction", buildJsonObject { put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) }) })
+            put("contents", buildJsonArray { add(buildJsonObject { put("role", "user"); put("parts", buildJsonArray { add(buildJsonObject { put("text", user) }) }) }) })
+            put("generationConfig", buildJsonObject {
+                put("responseMimeType", "application/json")
+                put("responseSchema", gObj(gProps))
+            })
+        }.toString()
+        var last: Exception? = null
+        for (attempt in 0 until 4) {
+            try {
+                return geminiOnce(apiKey, GEMINI_MODELS[attempt % GEMINI_MODELS.size], body)
+            } catch (e: java.io.IOException) {
+                last = e
+                val m = e.message.orEmpty()
+                if (!(m.contains("HTTP 503") || m.contains("HTTP 500") || m.contains("HTTP 429") || e is java.net.SocketTimeoutException)) throw e
+                Thread.sleep(if (attempt == 0) 3_000L else 10_000L)
+            }
+        }
+        throw last ?: java.io.IOException("Gemini HTTP 503")
+    }
+
     // ---- Claude ----
     private fun claude(apiKey: String, userJson: String): String {
         val client = AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(Duration.ofMinutes(4)).build()
