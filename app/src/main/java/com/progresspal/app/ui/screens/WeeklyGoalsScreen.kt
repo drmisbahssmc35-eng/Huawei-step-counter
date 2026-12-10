@@ -61,6 +61,7 @@ import com.progresspal.app.data.SimpleTimeTracker
 import com.progresspal.app.data.Subtasks
 import com.progresspal.app.data.WeeklyGoal
 import com.progresspal.app.data.WeeklyGoals
+import com.progresspal.app.data.isAllRecurring
 import com.progresspal.app.ppt.ChevronBar
 import com.progresspal.app.ppt.ChevronBlue
 import com.progresspal.app.ppt.ChevronRed
@@ -470,7 +471,16 @@ private fun GoalEditor(existing: WeeklyGoal?, onDone: () -> Unit) {
     val acts = SimpleTimeTracker.cache.value.activities
 
     if (picking) {
-        TaskTreePicker(onPick = { pick = it; picking = false }, onDismiss = { picking = false; if (pick == null) onDone() })
+        TaskTreePicker(onPick = {
+            pick = it; picking = false
+            // New goal: minutes when the task has a Simple Time Tracker activity, otherwise a number.
+            if (existing == null && !weekEdited) {
+                val probe = WeeklyGoal(target = it.target, targetId = it.id, title = it.title, kind = GoalKind.MINUTES, perDay = 1, perWeek = 7)
+                kind = if (WeeklyGoals.activities(probe).isNotEmpty()) GoalKind.MINUTES else GoalKind.COUNT
+                perDay = if (kind == GoalKind.MINUTES) "15" else "1"
+                perWeek = ((perDay.toIntOrNull() ?: 0) * 7).toString()
+            }
+        }, onDismiss = { picking = false; if (pick == null) onDone() })
         return
     }
     val p = pick ?: return
@@ -546,36 +556,98 @@ private fun GoalEditor(existing: WeeklyGoal?, onDone: () -> Unit) {
     if (pickAct) ActivityPicker(acts, activityId, onPick = { activityId = it.id; pickAct = false }, onDismiss = { pickAct = false }, title = "Count time / records of")
 }
 
-/** Projects → tasks → subtasks; any of them can be chosen. */
+/**
+ * Task menu for a weekly goal: first "Project tasks" or "Daily tasks". Daily tasks are shown like
+ * Simple Time Tracker's activity list; project tasks are the unfinished tasks (and their subtasks) of
+ * unfinished projects. A project itself can be chosen too.
+ */
 @Composable
 private fun TaskTreePicker(onPick: (Pick) -> Unit, onDismiss: () -> Unit) {
     val app by AppStore.data.collectAsStateWithLifecycle()
     val subs by Subtasks.data.collectAsStateWithLifecycle()
+    val stt by SimpleTimeTracker.cache.collectAsStateWithLifecycle()
+    var mode by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val open = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Pal.c.background).safeDrawingPadding().padding(top = 8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Choose a task for the weekly goal", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Pal.c.foreground)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { if (mode != null) { mode = null; query = "" } else onDismiss() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Pal.c.foreground)
+                }
+                Text(
+                    when (mode) { "daily" -> "Daily tasks"; "project" -> "Project tasks"; else -> "Add weekly goal" },
+                    Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Pal.c.foreground,
+                )
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
-            OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val q = query.trim()
-                app.projects.sortedBy { it.completedAt != null }.forEach { p ->
-                    val tasks = p.tasks.filter { it.sourceTaskId == null }
-                    val match = q.isEmpty() || p.name.contains(q, true) || tasks.any { it.title.contains(q, true) }
-                    if (!match && q.isNotEmpty() && subs.items.none { it.title.contains(q, true) }) return@forEach
-                    PickRow(0, p.name, "PROJECT", tasks.isNotEmpty(), p.id, open, { onPick(Pick(GoalTarget.PROJECT, p.id, p.name)) })
-                    if (open[p.id] == true || q.isNotEmpty()) tasks.forEach { t ->
-                        val kids = Subtasks.children(t.id, subs).isNotEmpty()
-                        if (q.isEmpty() || t.title.contains(q, true)) PickRow(1, t.title, "TASK", kids, t.id, open, { onPick(Pick(GoalTarget.TASK, t.id, t.title)) })
-                        if (kids && (open[t.id] == true || q.isNotEmpty())) SubRows(t.id, 2, subs, q, open, onPick)
+            when (mode) {
+                null -> Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("What do you want a weekly goal for?", color = Pal.c.mutedForeground, fontSize = 14.sp)
+                    ModeButton("📁", "Project tasks", "Unfinished tasks of your ongoing projects", Color(0xFF2979FF)) { mode = "project" }
+                    ModeButton("🔁", "Daily tasks", "Your daily task list (like Simple Time Tracker)", Color(0xFF00C853)) { mode = "daily" }
+                }
+                "daily" -> {
+                    val tasks = app.projects.filter { it.name == "Daily Tasks" || it.isAllRecurring() }
+                        .flatMap { it.tasks }.filter { it.sourceTaskId == null }.distinctBy { it.id }
+                    val q = query.trim()
+                    OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (tasks.isEmpty()) Text("No daily tasks yet.", color = Pal.c.mutedForeground, modifier = Modifier.padding(8.dp))
+                        tasks.filter { q.isEmpty() || it.title.contains(q, true) }.forEach { t ->
+                            // Look like the matching Simple Time Tracker activity (its icon and colour).
+                            val act = stt.linkedTasks.entries.firstOrNull { it.value == t.id }?.let { e -> stt.activities.firstOrNull { it.id == e.key } }
+                                ?: stt.activities.firstOrNull { com.progresspal.app.data.normName(it.name) == com.progresspal.app.data.normName(t.title) }
+                            val shown = com.progresspal.app.data.SttActivity(act?.id ?: -1L, t.title, act?.icon ?: "", act?.color ?: 0xFF546E7AL)
+                            com.progresspal.app.ui.components.SttActivityRow(shown, onClick = { onPick(Pick(GoalTarget.TASK, t.id, t.title)) }) {
+                                Text(t.repeat.label, color = Color.White.copy(alpha = .85f), fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
-                if (app.projects.isEmpty()) Text("No projects yet. Add a project and its tasks first.", color = Pal.c.mutedForeground)
+                else -> {
+                    val projects = com.progresspal.app.data.activeProjects(app.projects).filter { it.name != "Daily Tasks" }
+                    val q = query.trim()
+                    OutlinedTextField(query, { query = it }, placeholder = { Text("Search") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (projects.isEmpty()) Text("No ongoing projects.", color = Pal.c.mutedForeground)
+                        projects.forEach { p ->
+                            val tasks = p.tasks.filter { it.sourceTaskId == null && !it.completed }
+                            if (q.isNotEmpty() && !p.name.contains(q, true) && tasks.none { it.title.contains(q, true) } &&
+                                subs.items.none { !it.done && it.title.contains(q, true) }) return@forEach
+                            Spacer(Modifier.height(6.dp))
+                            PickRow(0, p.name, "PROJECT", false, p.id, open, { onPick(Pick(GoalTarget.PROJECT, p.id, p.name)) })
+                            if (tasks.isEmpty()) Text("All tasks done", color = Pal.c.mutedForeground, fontSize = 12.sp, modifier = Modifier.padding(start = 40.dp))
+                            tasks.forEach { t ->
+                                val kids = Subtasks.children(t.id, subs).any { !it.done }
+                                if (q.isEmpty() || t.title.contains(q, true) || p.name.contains(q, true)) PickRow(1, t.title, "TASK", kids, t.id, open, { onPick(Pick(GoalTarget.TASK, t.id, t.title)) })
+                                if (kids && (open[t.id] == true || q.isNotEmpty())) SubRows(t.id, 2, subs, q, open, onPick)
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ModeButton(emoji: String, title: String, sub: String, color: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(color.copy(alpha = .85f), color))).clickable(onClick = onClick).padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(emoji, fontSize = 34.sp)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
+            Text(sub, color = Color.White.copy(alpha = .9f), fontSize = 13.sp)
+        }
+        Text("›", color = Color.White, fontSize = 30.sp)
     }
 }
 
@@ -600,8 +672,8 @@ private fun PickRow(level: Int, title: String, tag: String, hasKids: Boolean, ke
 
 @Composable
 private fun SubRows(parentId: String, level: Int, subs: com.progresspal.app.data.SubtaskData, q: String, open: MutableMap<String, Boolean>, onPick: (Pick) -> Unit) {
-    Subtasks.children(parentId, subs).forEach { s ->
-        val kids = Subtasks.children(s.id, subs).isNotEmpty()
+    Subtasks.children(parentId, subs).filter { !it.done }.forEach { s ->
+        val kids = Subtasks.children(s.id, subs).any { !it.done }
         if (q.isEmpty() || s.title.contains(q, true)) PickRow(level, s.title, "SUBTASK", kids, s.id, open, { onPick(Pick(GoalTarget.SUBTASK, s.id, s.title)) })
         if (kids && (open[s.id] == true || q.isNotEmpty())) SubRows(s.id, level + 1, subs, q, open, onPick)
     }
