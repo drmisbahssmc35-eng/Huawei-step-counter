@@ -84,6 +84,21 @@ object QuranListen {
         return after.firstOrNull { !it.completed } ?: list.firstOrNull { !it.completed } ?: list.firstOrNull()
     }
 
+    /**
+     * The Simple Time Tracker activity for listening to the Quran ("Al Quran Listening"). Never the
+     * recitation one ("Quran Tilwat"): an activity is only taken when its name says listening, or,
+     * failing that, a Quran activity that is not about reciting or reading.
+     */
+    fun listeningActivity(acts: List<SttActivity> = SimpleTimeTracker.cache.value.activities): SttActivity {
+        fun has(n: String, words: List<String>) = words.any { n.contains(it, ignoreCase = true) }
+        val quran = listOf("quran", "qur'an", "koran", "কুরআন", "কোরআন", "কোরান", "কুরান")
+        val listen = listOf("listen", "শোন", "শুন", "শ্রবণ", "audio", "অডিও")
+        val recite = listOf("tilaw", "tilw", "telaw", "তিলাওয়াত", "তেলাওয়াত", "recit", "read", "পড়া", "পাঠ", "hifz", "হিফজ")
+        return acts.firstOrNull { has(it.name, quran) && has(it.name, listen) }
+            ?: acts.firstOrNull { has(it.name, quran) && !has(it.name, recite) }
+            ?: SttActivity(-7L, "Al Quran Listening")
+    }
+
     fun timerStarted(name: String) = update { it.copy(timerName = name) }
     fun timerStopped() { if (_data.value.timerName != null) update { it.copy(timerName = null) } }
 

@@ -229,7 +229,7 @@ private fun QRow(v: QVideo, current: Boolean, onPlay: () -> Unit, onRestart: () 
 /**
  * Plays the video inside the app from its saved place. Every 3 s the position is saved and the time
  * really played is added to today's listening; at the end the next video starts by itself.
- * While it is open, a "Quran" activity in Simple Time Tracker (if there is one) is running.
+ * While it is open, the "Al Quran Listening" activity in Simple Time Tracker is running (never "Quran Tilwat").
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -238,11 +238,8 @@ private fun QuranPlayer(ytId: String, onChange: (String) -> Unit, onClose: () ->
     val d by QuranListen.data.collectAsStateWithLifecycle()
     val v = d.videos.firstOrNull { it.ytId == ytId } ?: return
     // Simple Time Tracker follows the player: running while the video plays, stopped when it is paused or closed.
-    val act = remember {
-        SimpleTimeTracker.cache.value.activities.firstOrNull {
-            it.name.contains("quran", ignoreCase = true) || it.name.contains("কুরআন") || it.name.contains("কোরআন")
-        } ?: com.progresspal.app.data.SttActivity(-7L, "Listening Quran")
-    }
+    // Always the listening activity ("Al Quran Listening"), never "Quran Tilwat".
+    val act = remember { QuranListen.listeningActivity() }
     var sttOn by remember { mutableStateOf(SimpleTimeTracker.isRunning(act.id)) }
     var closed by remember { mutableStateOf(false) }
     fun stt(on: Boolean) {
