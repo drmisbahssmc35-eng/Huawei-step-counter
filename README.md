@@ -124,3 +124,9 @@ Home → Weekly Goals. A week runs from **Saturday 12:00 am to Friday 11:59:59 p
 ## Updating the app
 
 Home → **App update** (it turns into **🆕 Update Progress Pal** when a newer build is on GitHub). Progress Pal downloads the APK itself, checks that the whole file arrived, then Android asks you to tap Update; your data stays. The first time, Android asks you to allow "Install unknown apps" for Progress Pal. If Android refuses, the exact reason is shown (not enough storage, blocked by Auto Blocker / Play Protect, different signing key, damaged file).
+
+## Idea Box
+
+Home → **Idea Box** keeps ideas for future projects. Each idea is a note (title, details, colour) stamped with the **date and time** it was noted (and when it was last edited). Ideas can be searched, filtered by status (Idea · Planning · Started · Done), pinned to the top and shared as text.
+
+Every idea has a **mind map**: the idea is the centre bubble; tap a bubble to select it, then **➕ Branch**, **✏️ Rename**, **🎨 Colour** or **🗑 Delete** (with its sub-branches). Drag a bubble to move it (its branches follow), pinch to zoom, drag the background to move around, **Center** to return. A small preview of the map shows on the idea's page. Stored on the phone in `ideas.json`.

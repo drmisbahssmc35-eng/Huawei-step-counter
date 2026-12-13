@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
@@ -87,6 +88,7 @@ fun HomeScreen(
     onOpenTimeTracker: () -> Unit,
     onOpenAutoTimers: () -> Unit = {},
     onOpenWeeklyGoals: () -> Unit = {},
+    onOpenIdeaBox: () -> Unit = {},
     onOpenPortfolio: () -> Unit,
     onOpenWatch: () -> Unit,
     onOpenOrtho: () -> Unit,
@@ -169,6 +171,13 @@ fun HomeScreen(
                     wg.goals.sumOf { g -> (com.progresspal.app.data.WeeklyGoals.week(g, ws).sum() * 100 / g.perWeek.coerceAtLeast(1)).coerceAtMost(100) } / wg.goals.size
                 } + "% done",
                 onOpenWeeklyGoals,
+            )
+            val ideas by com.progresspal.app.data.IdeaBox.data.collectAsStateWithLifecycle()
+            LinkCard(
+                Icons.Filled.Lightbulb, Brand.amber, "Idea Box",
+                if (ideas.ideas.isEmpty()) "Note ideas for future projects · date & time · mind map"
+                else "${ideas.ideas.size} ideas · latest: ${ideas.ideas.maxBy { it.createdAt }.title}",
+                onOpenIdeaBox,
             )
             LinkCard(Icons.Filled.SportsMartialArts, Brand.coral, "Time vs Task Challenge", "Beat the clock, complete your tasks!", onOpenChallenge)
             LinkCard(Icons.Filled.Timeline, Brand.blue, "Project Portfolio", "All ongoing projects on one timeline", onOpenPortfolio)
