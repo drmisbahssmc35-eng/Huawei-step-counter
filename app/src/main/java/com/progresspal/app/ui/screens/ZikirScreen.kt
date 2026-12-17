@@ -207,7 +207,8 @@ private fun Counter(d: ZikirData, full: Boolean, setFull: (Boolean) -> Unit) {
         if (!paused) {
             val done = Zikir.add(z.id, st.step)
             if (recording) recTaps += System.currentTimeMillis()
-            if (d.vibrate) haptic.performHapticFeedback(if (done) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
+            // Autoplay: a strong buzz on every bead so it can be felt without looking; taps keep the light click.
+            if (d.vibrate) { if (auto) strongBuzz(ctx, done) else haptic.performHapticFeedback(if (done) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove) }
             if (done) Sounds.done() else if (st.sound) clickTone()
             if (Zikir.groupJustFinished) { Zikir.groupJustFinished = false; auto = false; com.progresspal.app.ui.components.toast(ctx, "✅ ${group?.name ?: "Group"} complete — MashaAllah!") }
         }
@@ -656,4 +657,21 @@ private fun ZBars(bars: List<Pair<String, Int>>, highlightLast: Boolean, highlig
             }
         }
     }
+}
+
+/**
+ * A strong vibration for autoplay: a firm 90 ms pulse at full strength on every bead, and a long
+ * double buzz when the round is complete. Sent as an alarm vibration so silent mode doesn't soften it.
+ */
+@Suppress("DEPRECATION")
+private fun strongBuzz(ctx: android.content.Context, done: Boolean) {
+    val v: android.os.Vibrator? = if (android.os.Build.VERSION.SDK_INT >= 31)
+        ctx.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+    else ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+    if (v == null || !v.hasVibrator()) return
+    val effect = if (done) android.os.VibrationEffect.createWaveform(longArrayOf(0, 400, 150, 400), intArrayOf(0, 255, 0, 255), -1)
+    else android.os.VibrationEffect.createOneShot(90, if (v.hasAmplitudeControl()) 255 else android.os.VibrationEffect.DEFAULT_AMPLITUDE)
+    val attrs = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
+        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+    runCatching { v.vibrate(effect, attrs) }
 }
