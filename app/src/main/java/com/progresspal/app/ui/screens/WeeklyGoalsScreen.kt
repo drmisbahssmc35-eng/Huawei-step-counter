@@ -579,7 +579,7 @@ private fun TaskTreePicker(onPick: (Pick) -> Unit, onDismiss: () -> Unit) {
     var mode by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     val open = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Pal.c.background).safeDrawingPadding().padding(top = 8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { if (mode != null) { mode = null; query = "" } else onDismiss() }) {

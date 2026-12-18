@@ -72,7 +72,7 @@ fun PptTaskPicker(onPick: (PptPick) -> Unit, onDismiss: () -> Unit) {
         onPick(PptPick(n.id, n.title, path, colorOf(tree.root(n)).toLong() and 0xFFFFFFFFL))
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Pal.c.background).safeDrawingPadding().padding(top = 8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Pal.c.foreground) }
@@ -94,6 +94,7 @@ fun PptTaskPicker(onPick: (PptPick) -> Unit, onDismiss: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     PptNodeRows(p, 0, tree, q, open, ::matches, ::pick)
                 }
+                Spacer(Modifier.height(96.dp)) // room to scroll the last rows clear of the navigation bar
             }
         }
     }

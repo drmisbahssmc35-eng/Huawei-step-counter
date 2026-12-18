@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -235,13 +234,17 @@ fun ActivityPicker(
     /** When set, a floating "Projects" button over the list opens Project Progress tasks. */
     onProjects: (() -> Unit)? = null,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-      Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(Pal.c.background).padding(top = 12.dp)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(Pal.c.background).safeDrawingPadding().padding(top = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), color = Pal.c.foreground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
+            // Projects: a floating button at the top of the list, well away from the phone's back / home keys.
+            if (onProjects != null) androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = onProjects, containerColor = Color(0xFF2979FF), contentColor = Color.White,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            ) { Text("📁  Projects — plan a project task or subtask", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
             if (activities.isEmpty()) {
                 Text(
                     "No activities yet. Open Simple Time Tracker once and sync (⟳) so its activities appear here.",
@@ -249,20 +252,16 @@ fun ActivityPicker(
                 )
             }
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.weight(1f),
+                // Extra room at the bottom so the last rows can scroll clear of the navigation bar.
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(activities, key = { it.id }) { a ->
                     SttActivityRow(a, selected = a.id == selectedId, onClick = { onPick(a) })
                 }
-                if (onProjects != null) item { Spacer(Modifier.height(80.dp)) }
             }
         }
-        if (onProjects != null) androidx.compose.material3.ExtendedFloatingActionButton(
-            onClick = onProjects, containerColor = Color(0xFF2979FF), contentColor = Color.White,
-            modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(18.dp),
-        ) { Text("📁  Projects", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-      }
     }
 }
 
