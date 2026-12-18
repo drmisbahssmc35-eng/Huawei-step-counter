@@ -529,7 +529,7 @@ private fun TimelineTab(cache: SttCache, app: AppData, dayEpoch: Long, onOpenTim
                             ?: cache.activities.firstOrNull { it.name.equals(plan.title, true) }
                         if (act == null) toast(ctx, "Link this plan to an activity first (tap it → \"Counts as done when I track\")")
                         else if (SimpleTimeTracker.isRunning(act.id)) toast(ctx, "${act.name} is already running")
-                        else { SimpleTimeTracker.start(act, plan.note); toast(ctx, "Started ${act.name}") }
+                        else { SimpleTimeTracker.start(act, plan.note.ifBlank { if (plan.kind == "ppt") plan.title else "" }); toast(ctx, "Started ${act.name}") }
                     }
                 },
                 onSwipeDay = { d -> onDay(dayEpoch + d) },

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -80,13 +82,40 @@ fun PlanEditor(initial: PlanItem, isNew: Boolean, @Suppress("UNUSED_PARAMETER") 
     var note by remember { mutableStateOf(series?.note ?: initial.note) }
     var showFrom by remember { mutableStateOf(false) }
     var showTo by remember { mutableStateOf(false) }
+    // A Project Progress task / subtask this plan is for (null = a plain activity plan).
+    var task by remember {
+        mutableStateOf(
+            if (initial.kind == "ppt") initial.refId?.toLongOrNull()?.let { PptPick(it, initial.title, initial.subtitle.orEmpty().removePrefix("📁 "), initial.color ?: 0xFF2979FF) }
+            else null
+        )
+    }
+    var pickingTask by remember { mutableStateOf(false) }
 
+    if (pickingTask) {
+        PptTaskPicker(
+            onPick = { t ->
+                task = t; pickingTask = false
+                // Time on a project task counts on an activity: the one used last time for it, one with the
+                // same name, or a "Project Task" activity; otherwise the list asks which one.
+                val remembered = Planner.data.value.lastActivityFor["ppt:${t.id}"]
+                activity = stt.activities.firstOrNull { it.id == remembered }
+                    ?: stt.activities.firstOrNull { it.name.equals(t.title, true) }
+                    ?: stt.activities.firstOrNull { it.name.contains("project task", true) }
+                    ?: activity
+                picking = activity == null
+            },
+            onDismiss = { pickingTask = false },
+        )
+        return
+    }
     if (picking) {
         ActivityPicker(
             activities = stt.activities,
             selectedId = activity?.id,
             onPick = { activity = it; picking = false },
             onDismiss = { if (activity == null) onDismiss() else picking = false },
+            title = if (task != null) "Time counted on which activity?" else "Choose an activity",
+            onProjects = { pickingTask = true },
         )
         return
     }
@@ -103,10 +132,26 @@ fun PlanEditor(initial: PlanItem, isNew: Boolean, @Suppress("UNUSED_PARAMETER") 
         title = { Text(if (isNew) "Plan" else "Edit plan", color = Pal.c.foreground) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                // The chosen activity — tap to choose another.
+                // The project task (if any), then the chosen activity — tap either to change it.
+                task?.let { t ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(t.color).copy(alpha = .22f))
+                            .clickable { pickingTask = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("📁 " + t.path.ifBlank { "Project" }, color = Pal.c.mutedForeground, fontSize = 11.sp, maxLines = 2)
+                            Text(t.title, color = Pal.c.foreground, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                        Text("Change", color = Pal.c.primary, fontSize = 12.sp)
+                        Text("  ✕", color = Pal.c.mutedForeground, fontSize = 14.sp, modifier = Modifier.clickable { task = null })
+                    }
+                    Label("Time counted on")
+                }
                 SttActivityRow(a, onClick = { picking = true }) {
                     Text("Change", color = Color.White.copy(alpha = .85f), fontSize = 12.sp)
                 }
+                if (task == null) TextButton(onClick = { pickingTask = true }) { Text("📁 Plan a project task instead", color = Pal.c.primary) }
 
                 Label("From · $dateLabel")
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -156,7 +201,8 @@ fun PlanEditor(initial: PlanItem, isNew: Boolean, @Suppress("UNUSED_PARAMETER") 
                 Planner.save(
                     (series ?: initial).copy(
                         start = start, end = start + minutes * 60_000L,
-                        title = a.name, kind = "activity", refId = a.id.toString(), subtitle = null,
+                        title = task?.title ?: a.name, kind = if (task != null) "ppt" else "activity",
+                        refId = task?.id?.toString() ?: a.id.toString(), subtitle = task?.let { "📁 " + it.path.ifBlank { "Project" } },
                         activityId = a.id, activityName = a.name, color = a.color,
                         repeat = if (repeat == "CUSTOM" && days.isEmpty()) "NONE" else repeat,
                         days = if (repeat == "CUSTOM") days else emptyList(),
@@ -183,8 +229,14 @@ fun PlanEditor(initial: PlanItem, isNew: Boolean, @Suppress("UNUSED_PARAMETER") 
 
 /** Full-screen Activity List, same look as Simple Time Tracker. */
 @Composable
-fun ActivityPicker(activities: List<SttActivity>, selectedId: Long?, onPick: (SttActivity) -> Unit, onDismiss: () -> Unit, title: String = "Choose an activity") {
+fun ActivityPicker(
+    activities: List<SttActivity>, selectedId: Long?, onPick: (SttActivity) -> Unit, onDismiss: () -> Unit,
+    title: String = "Choose an activity",
+    /** When set, a floating "Projects" button over the list opens Project Progress tasks. */
+    onProjects: (() -> Unit)? = null,
+) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+      Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(Pal.c.background).padding(top = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), color = Pal.c.foreground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -203,8 +255,14 @@ fun ActivityPicker(activities: List<SttActivity>, selectedId: Long?, onPick: (St
                 items(activities, key = { it.id }) { a ->
                     SttActivityRow(a, selected = a.id == selectedId, onClick = { onPick(a) })
                 }
+                if (onProjects != null) item { Spacer(Modifier.height(80.dp)) }
             }
         }
+        if (onProjects != null) androidx.compose.material3.ExtendedFloatingActionButton(
+            onClick = onProjects, containerColor = Color(0xFF2979FF), contentColor = Color.White,
+            modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(18.dp),
+        ) { Text("📁  Projects", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+      }
     }
 }
 

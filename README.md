@@ -130,3 +130,7 @@ Home → **App update** (it turns into **🆕 Update Progress Pal** when a newer
 Home → **Idea Box** keeps ideas for future projects. Each idea is a note (title, details, colour) stamped with the **date and time** it was noted (and when it was last edited). Ideas can be searched, filtered by status (Idea · Planning · Started · Done), pinned to the top and shared as text.
 
 Every idea has a **mind map**: the idea is the centre bubble; tap a bubble to select it, then **➕ Branch**, **✏️ Rename**, **🎨 Colour** or **🗑 Delete** (with its sub-branches). Drag a bubble to move it (its branches follow), pinch to zoom, drag the background to move around, **Center** to return. A small preview of the map shows on the idea's page. Stored on the phone in `ideas.json`.
+
+## Planner: plan a project task
+
+When choosing what to plan, a floating **📁 Projects** button sits over the activity list. It opens the Project Progress tracker (unfinished projects, tasks and subtasks at every level, with search); pick a task or subtask to add it to the planner. The plan shows the task's name with its project path, and its time is counted on a Simple Time Tracker activity — the one used last time for that task, one with the same name, or a "Project Task" activity; otherwise you choose one. Double-tapping the plan starts that activity with the task's name as the comment.
