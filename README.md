@@ -137,7 +137,7 @@ When choosing what to plan, a **📁 Projects** button sits at the top of the ac
 
 ## Analytics (redesigned)
 
-Analytics has two pages:
+Analytics has three pages:
 
 **📊 Scores** — in this order, each with Hourly · Daily · Weekly · Monthly · Yearly · Lifetime charts (bars in blue → teal → green → orange → yellow with a rising trend arrow), plus today / this week / this month / this year / lifetime figures:
 1. **Productivity Score** — each salat = 10, each completed task = 1.
@@ -149,4 +149,8 @@ Analytics has two pages:
 7. **Best Hour** — the most productive hour (e.g. 2 pm – 3 pm · Sat, 15 Aug 2026) this week / month / year / lifetime.
 The earlier insights follow under "More insights".
 
-**🗓 Weekly task box** — a Saturday → Friday grid of 20 rows: Fajr, Dhuhr, Asr, Maghrib, Isha, Quran Tilawat, Al Hadith, Zikir, Quran Listening, Islamic Lecture, Study, Dr. Vinay Singh Video, Arthroscopy Learning, Approach Learning and 6 project-task rows. Each row has its own colour, and boxes fill by themselves from salat ticks, Simple Time Tracker time (1 min or more), ticked tasks and Project Progress ticks. Tap a box for details; arrows move between weeks.
+**🗓 Weekly task box** — a Saturday → Friday grid of 20 rows: Fajr, Dhuhr, Asr, Maghrib, Isha, Quran Tilawat, Al Hadith, Zikir, Quran Listening, Islamic Lecture, Study, Dr. Vinay Singh Video, Arthroscopy Learning, Approach Learning and 6 project-task rows. Each row has its own colour, and boxes fill by themselves from salat ticks, Simple Time Tracker time (1 min or more), ticked tasks and Project Progress ticks. Tap a box for details; arrows move between weeks. **Customizable:** tap a row's name to change it to a Simple Time Tracker activity, a Progress Pal task, a Project Progress task/subtask, a salat or an automatic project-task slot; pick its colour or remove it. ＋ Add row (up to 20 rows); Reset to default rows brings back the original 20.
+
+**📈 Task-wise improvement** — a list of every task (5 salat, Dr. Vinay Singh videos, Orthopaedic MCQ, all Simple Time Tracker activities and repeating Progress Pal tasks). Tap one to see, since it started: 🔥 current streak and 🏆 best streak with from–to dates, the earlier streaks, days done %, and charts by day, week, month, year and lifetime — waqt performed for salat, minutes for activities (plus days done), questions solved for MCQ, minutes and the list of watched videos for Dr. Vinay Singh. A hand-entered count (e.g. 5 hadith per day × the days done; any single day can be corrected) gets its own charts.
+
+**Daily Tasks → ＋** now also has 📁 *Project tasks & subtasks* at the top of the activity list: pick any Project Progress task or subtask and add it as a daily task (today only, daily, weekly, monthly or custom days).

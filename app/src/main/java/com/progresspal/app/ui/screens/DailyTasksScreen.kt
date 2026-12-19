@@ -110,6 +110,8 @@ fun DailyTasksScreen(data: AppData, initialDate: LocalDate, onBack: () -> Unit, 
     var editChoice by remember { mutableStateOf<Pair<DailyEntry, Task>?>(null) }
     var deleteChoice by remember { mutableStateOf<DailyEntry?>(null) }
     var pickActivity by remember { mutableStateOf(false) }
+    var pickPpt by remember { mutableStateOf(false) }
+    var pptFor by remember { mutableStateOf<PptPick?>(null) }
     var barMenu by remember { mutableStateOf<DailyEntry?>(null) }
     var goalFor by remember { mutableStateOf<com.progresspal.app.data.SttActivity?>(null) }
     val sttCache by com.progresspal.app.data.SimpleTimeTracker.cache.collectAsStateWithLifecycle()
@@ -310,7 +312,15 @@ fun DailyTasksScreen(data: AppData, initialDate: LocalDate, onBack: () -> Unit, 
         selectedId = null,
         onPick = { goalFor = it; pickActivity = false },
         onDismiss = { pickActivity = false },
+        title = "Add a daily task",
+        // Project Progress tasks and subtasks can be daily tasks too.
+        onProjects = { pickActivity = false; pickPpt = true },
+        projectsLabel = "📁  Project tasks & subtasks — add one as a daily task",
     )
+    if (pickPpt) PptTaskPicker(onPick = { pptFor = it; pickPpt = false }, onDismiss = { pickPpt = false })
+    pptFor?.let { p ->
+        AddFromPptDialog(p, selected, isFuture, dueTime, onChange = { pickPpt = true; pptFor = null }) { pptFor = null }
+    }
     goalFor?.let { a ->
         AddFromActivityDialog(a, selected, isFuture, dueTime, onChange = { pickActivity = true; goalFor = null }) { goalFor = null }
     }
@@ -692,4 +702,54 @@ private fun GoalBar(
 private fun fmtMin(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
     return if (s >= 3600) "${s / 3600}h ${(s % 3600) / 60}m" else if (s >= 60) "${s / 60}m ${s % 60}s" else "${s}s"
+}
+
+/** A Project Progress task or subtask added to Daily Tasks: choose how often, then it is added. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddFromPptDialog(p: PptPick, date: LocalDate, isFuture: Boolean, dueTime: LocalTime, onChange: () -> Unit, onDismiss: () -> Unit) {
+    var repeat by remember { mutableStateOf(Repeat.ONCE) }
+    var days by remember { mutableStateOf(listOf<String>()) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.c.card,
+        title = { Text("Add project task to Daily Tasks", color = Pal.c.foreground, fontSize = 17.sp) },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                val c = androidx.compose.ui.graphics.Color(p.color)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = .2f)).border(1.dp, c, RoundedCornerShape(12.dp)).clickable(onClick = onChange).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(p.title, color = Pal.c.foreground, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("📁 ${p.path}", color = Pal.c.mutedForeground, fontSize = 11.sp)
+                    }
+                    Text("Change", color = Pal.c.primary, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Repeat", fontSize = 13.sp, color = Pal.c.mutedForeground, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                if (isFuture) Text("Once · ${date.format("EEE, d MMM")}", color = Pal.c.foreground)
+                else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(Repeat.ONCE, Repeat.DAILY, Repeat.WEEKLY, Repeat.MONTHLY, Repeat.CUSTOM).forEach { r ->
+                        GoalChip(if (r == Repeat.ONCE) "Today only" else r.label, repeat == r) { repeat = r }
+                    }
+                }
+                if (repeat == Repeat.CUSTOM) {
+                    Spacer(Modifier.height(8.dp))
+                    DayChips(days) { d -> days = if (d in days) days - d else days + d }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                val r = if (repeat == Repeat.CUSTOM && days.isEmpty()) Repeat.DAILY else repeat
+                val deadline = if (r == Repeat.ONCE) date.atTime(dueTime).atZone(com.progresspal.app.data.zone()).toInstant().toEpochMilli() else null
+                AppStore.addDailyTaskWith(p.title, r, deadline, dueTime.toString(), if (r == Repeat.CUSTOM) days else null)
+                onDismiss()
+            }) { Text("Add") }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

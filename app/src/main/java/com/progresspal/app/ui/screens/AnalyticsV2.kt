@@ -65,6 +65,9 @@ import com.progresspal.app.data.Planner
 import com.progresspal.app.data.PointKind
 import com.progresspal.app.data.SimpleTimeTracker
 import com.progresspal.app.data.WeeklyGoals
+import com.progresspal.app.data.TaskInsights
+import com.progresspal.app.data.GridRowSpec
+import androidx.compose.foundation.verticalScroll
 import com.progresspal.app.data.dailyTasksFor
 import com.progresspal.app.data.firstPlanDay
 import com.progresspal.app.data.occurrencesOn
@@ -358,7 +361,7 @@ private fun intFmt(v: Double) = v.roundToInt().toString()
 private fun pctFmt(v: Double) = "${v.roundToInt()}%"
 
 /** Salat performed / missed on one day (missed = past its time and not ticked). */
-private fun salatDay(app: AppData, d: LocalDate, today: LocalDate, nowT: LocalTime): Pair<List<String>, List<String>> {
+internal fun salatDay(app: AppData, d: LocalDate, today: LocalDate, nowT: LocalTime): Pair<List<String>, List<String>> {
     val e = app.salatOn(d)
     val done = e.filter { it.completed }.mapNotNull { salatSlot(it.task.title) }
     val missed = e.filter { en ->
@@ -579,89 +582,119 @@ private fun BestCard(title: String, subtitle: String, periods: List<Pair<String,
 
 // ───────────────────────── Page 2: weekly task grid ─────────────────────────
 
-private class GridRow(val label: String, val color: Color, val salat: String? = null, val match: ((String) -> Boolean)? = null, val projectSlot: Int = -1)
-
 private fun has(n: String, vararg w: String) = w.any { n.contains(it) }
 private fun isQuran(n: String) = has(n, "quran", "qur'an", "kuran", "কুরআন", "কোরআন", "কোরান")
 private fun isListen(n: String) = has(n, "listen", "শোন", "শুন", "শ্রবণ")
 
-private val GRID_ROWS: List<GridRow> = listOf(
-    GridRow("Fajr", Color(0xFF42A5F5), salat = "Fajr"),
-    GridRow("Dhuhr", Color(0xFFFFCA28), salat = "Dhuhr"),
-    GridRow("Asr", Color(0xFFFF7043), salat = "Asr"),
-    GridRow("Maghrib", Color(0xFFAB47BC), salat = "Maghrib"),
-    GridRow("Isha", Color(0xFF5C6BC0), salat = "Isha"),
-    GridRow("Quran Tilawat", Color(0xFF2E7D32), match = { n -> isQuran(n) && !isListen(n) && !has(n, "class") }),
-    GridRow("Al Hadith", Color(0xFF00897B), match = { n -> has(n, "hadith", "hadis", "হাদিস") }),
-    GridRow("Zikir", Color(0xFF26C6DA), match = { n -> has(n, "zikir", "zikr", "dhikr", "jikir", "জিকির", "যিকির") }),
-    GridRow("Quran Listening", Color(0xFF66BB6A), match = { n -> isQuran(n) && isListen(n) }),
-    GridRow("Islamic Lecture", Color(0xFF8D6E63), match = { n -> has(n, "lecture", "লেকচার", "ওয়াজ") }),
-    GridRow("Study", Color(0xFF1E88E5), match = { n -> has(n, "study", "পড়াশোনা") }),
-    GridRow("Dr. Vinay Singh Video", Color(0xFFE53935), match = { n -> has(n, "vinay") }),
-    GridRow("Arthroscopy Learning", Color(0xFF3949AB), match = { n -> has(n, "arthroscop") }),
-    GridRow("Approach Learning", Color(0xFFD81B60), match = { n -> has(n, "approach") }),
-) + (1..6).map { GridRow("Project task $it", BarColors[(it - 1) % BarColors.size], projectSlot = it - 1) }
+/** The built-in rows that find their activity by name. */
+private val BUILTIN_MATCH: Map<String, (String) -> Boolean> = mapOf(
+    "Quran Tilawat" to { n -> isQuran(n) && !isListen(n) && !has(n, "class") },
+    "Al Hadith" to { n -> has(n, "hadith", "hadis", "হাদিস") },
+    "Zikir" to { n -> has(n, "zikir", "zikr", "dhikr", "jikir", "জিকির", "যিকির") },
+    "Quran Listening" to { n -> isQuran(n) && isListen(n) },
+    "Islamic Lecture" to { n -> has(n, "lecture", "লেকচার", "ওয়াজ") },
+    "Study" to { n -> has(n, "study", "পড়াশোনা") },
+    "Dr. Vinay Singh Video" to { n -> has(n, "vinay") },
+    "Arthroscopy Learning" to { n -> has(n, "arthroscop") },
+    "Approach Learning" to { n -> has(n, "approach") },
+)
+
+val ROW_COLORS = listOf(
+    0xFF42A5F5, 0xFFFFCA28, 0xFFFF7043, 0xFFAB47BC, 0xFF5C6BC0, 0xFF2E7D32, 0xFF00897B, 0xFF26C6DA, 0xFF66BB6A, 0xFF8D6E63,
+    0xFF1E88E5, 0xFFE53935, 0xFF3949AB, 0xFFD81B60, 0xFF2F5FC4, 0xFF26A3B5, 0xFF6E9E6B, 0xFFF47B20, 0xFFF7B718, 0xFF7C4DFF,
+)
+
+fun defaultGridRows(): List<GridRowSpec> {
+    val salat = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").map { GridRowSpec("salat", it, it, 0) }
+    val built = BUILTIN_MATCH.keys.map { GridRowSpec("builtin", it, it, 0) }
+    val proj = (0..5).map { GridRowSpec("project", "$it", "Project task ${it + 1}", 0) }
+    return (salat + built + proj).mapIndexed { i, s -> s.copy(color = ROW_COLORS[i % ROW_COLORS.size]) }
+}
 
 /** What happened in one cell: done or not, and a short note for a tap. */
 private data class Cell(val done: Boolean, val note: String = "")
 
 /**
- * Analytics page 2: a Sat → Fri grid of 20 rows (5 salat, 9 daily tasks, 6 project tasks). Cells
- * fill by themselves from ticked tasks, Simple Time Tracker time and Project Progress ticks.
+ * Analytics page 2: a Sat → Fri grid of up to 20 rows. Rows can be changed (tap a row's name):
+ * salat, a Simple Time Tracker activity, a Progress Pal task, a Project Progress task or an
+ * automatic "project task" slot. Cells fill by themselves.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun WeeklyTaskGrid(app: AppData) {
     val ctx = LocalContext.current
     val stt by SimpleTimeTracker.cache.collectAsStateWithLifecycle()
     val ppt by WeeklyGoals.ppt.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { WeeklyGoals.refreshPpt(ctx); SimpleTimeTracker.syncSoon() }
+    val insights by TaskInsights.data.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { TaskInsights.init(ctx); WeeklyGoals.refreshPpt(ctx); SimpleTimeTracker.syncSoon() }
+    val defaults = remember { defaultGridRows() }
+    val rows = insights.gridRows ?: defaults
     var offset by rememberSaveable { mutableIntStateOf(0) }
     val today = LocalDate.now()
     val ws = today.weekStart().plusWeeks(offset.toLong())
     val days = (0..6).map { ws.plusDays(it.toLong()) }
     val nowT = LocalTime.now()
     var detail by remember { mutableStateOf<String?>(null) }
+    var editRow by remember { mutableStateOf<Int?>(null) }
 
-    val grid: List<List<Cell>> = remember(app, stt, ppt, ws) {
+    val grid: List<List<Cell>> = remember(app, stt, ppt, ws, rows) {
         val names = stt.activities.associate { it.id to it.name }
         val zone = ZoneId.systemDefault()
         val parents = ppt.mapNotNull { it.parentId }.toSet()
         val pptById = ppt.associateBy { it.id }
+        val kids = ppt.groupBy { it.parentId }
+        fun under(id: Long): Set<Long> { val s = mutableSetOf(id); val q = ArrayDeque(listOf(id)); while (q.isNotEmpty()) kids[q.removeFirst()].orEmpty().forEach { if (s.add(it.id)) q.add(it.id) }; return s }
         val allTasks = app.projects.flatMap { p -> p.tasks.map { it to p } }.associateBy { it.first.id }
-        val perDay = days.map { d ->
+        days.map { d ->
+            val ds = d.toString()
             val entries = if (d.isAfter(today)) emptyList() else dailyTasksFor(app, d)
             val salat = if (d.isAfter(today)) (emptyList<String>() to emptyList<String>()) else salatDay(app, d, today, nowT)
-            val recs = stt.days[d.toString()].orEmpty().map { (names[it.activityId] ?: it.activityName ?: "").lowercase() to (it.endedAt - it.startedAt) }
-            val running = if (d == today) stt.running.map { (names[it.id] ?: "").lowercase() to (System.currentTimeMillis() - it.startedAt) } else emptyList()
-            val tracked = recs + running
+            val recs = stt.days[ds].orEmpty().map { Triple(it.activityId, (names[it.activityId] ?: it.activityName ?: "").lowercase(), it.endedAt - it.startedAt) }
+            val running = if (d == today) stt.running.map { Triple<Long?, String, Long>(it.id, (names[it.id] ?: "").lowercase(), System.currentTimeMillis() - it.startedAt) } else emptyList()
+            val tracked = (recs + running).filter { it.third >= 60_000 }
             val ticked = entries.filter { it.completed && salatSlot(it.task.title) == null }.map { it.task.title.lowercase() }
+            val pptDoneToday = ppt.filter { it.done && it.doneAt != null && Instant.ofEpochMilli(it.doneAt).atZone(zone).toLocalDate() == d }
             // Project tasks done this day: Project Progress ticks, then one-off project tasks.
-            val projectDone = ppt.filter { it.id !in parents && it.done && it.doneAt != null && Instant.ofEpochMilli(it.doneAt).atZone(zone).toLocalDate() == d }
+            val projectDone = pptDoneToday.filter { it.id !in parents }
                 .sortedBy { it.doneAt }.map { n ->
                     var r = n
                     while (true) { val pid = r.parentId ?: break; r = pptById[pid] ?: break }
                     n.title + if (r.id != n.id) "  (${r.title})" else ""
                 } +
-                app.completions.filter { it.completed && it.date == d.toString() }.mapNotNull { allTasks[it.taskId] }
+                app.completions.filter { it.completed && it.date == ds }.mapNotNull { allTasks[it.taskId] }
                     .filter { (t, p) -> p.name != "Daily Tasks" && !t.repeat.isRecurring && salatSlot(t.title) == null }
                     .map { (t, p) -> "${t.title}  (${p.name})" }.distinct()
-            GRID_ROWS.map { row ->
-                when {
-                    row.salat != null -> when (row.salat) {
+            rows.map { row ->
+                when (row.kind) {
+                    "salat" -> when (row.key) {
                         in salat.first -> Cell(true, "${row.label} performed ✓")
                         in salat.second -> Cell(false, "${row.label} missed")
                         else -> Cell(false, "${row.label}: not yet")
                     }
-                    row.match != null -> {
-                        val ms = tracked.filter { row.match.invoke(it.first) && it.second >= 60_000 }.sumOf { it.second }
-                        val tick = ticked.any { row.match.invoke(it) }
+                    "builtin", "activity" -> {
+                        val m = BUILTIN_MATCH[row.key]
+                        val aid = row.key.toLongOrNull()
+                        val aName = (names[aid] ?: row.label).lowercase()
+                        val mine = tracked.filter { if (row.kind == "builtin") m?.invoke(it.second) == true else it.first == aid }
+                        val ms = mine.sumOf { it.third }
+                        val tick = ticked.any { if (row.kind == "builtin") m?.invoke(it) == true else it == aName }
                         Cell(ms > 0 || tick, if (ms > 0) "${row.label}: ${ms / 60_000} min tracked" else if (tick) "${row.label}: ticked done" else "${row.label}: not done")
                     }
-                    else -> projectDone.getOrNull(row.projectSlot)?.let { Cell(true, it) } ?: Cell(false, "No project task yet")
+                    "task" -> {
+                        val done = entries.any { it.task.id == row.key && it.completed } || app.dateCompletions["${row.key}:$ds"] == true ||
+                            app.completions.any { it.taskId == row.key && it.date == ds && it.completed }
+                        Cell(done, "${row.label}: ${if (done) "done ✓" else "not done"}")
+                    }
+                    "ppt" -> {
+                        val ids = row.key.toLongOrNull()?.let { under(it) }.orEmpty()
+                        val got = pptDoneToday.filter { it.id in ids }
+                        Cell(got.isNotEmpty(), if (got.isEmpty()) "${row.label}: nothing ticked" else "${row.label}: " + got.joinToString { it.title } + " ✓")
+                    }
+                    "project" -> projectDone.getOrNull(row.key.toIntOrNull() ?: 0)?.let { Cell(true, it) } ?: Cell(false, "No project task yet")
+                    else -> Cell(false, "Empty row")
                 }
             }
         }
-        perDay
     }
 
     AppCard(Modifier.fillMaxWidth().padding(bottom = 16.dp), padding = 10.dp) {
@@ -677,7 +710,7 @@ fun WeeklyTaskGrid(app: AppData) {
         }
         // Header: Sat … Fri with dates.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Task", Modifier.width(104.dp), color = Pal.c.mutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Task ✎", Modifier.width(104.dp), color = Pal.c.mutedForeground, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             days.forEach { d ->
                 val isToday = d == today
                 Column(
@@ -689,15 +722,17 @@ fun WeeklyTaskGrid(app: AppData) {
                 }
             }
         }
-        GRID_ROWS.forEachIndexed { r, row ->
-            if (r == 5 || r == 14) Spacer(Modifier.height(6.dp))
+        fun group(k: String) = when (k) { "salat" -> 0; "project", "ppt" -> 2; else -> 1 }
+        rows.forEachIndexed { r, row ->
+            if (r > 0 && group(rows[r - 1].kind) != group(row.kind)) Spacer(Modifier.height(6.dp))
+            val color = Color(row.color)
             val count = grid.count { it[r].done }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.width(104.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(row.color))
+                Row(Modifier.width(104.dp).clip(RoundedCornerShape(6.dp)).clickable { editRow = r }, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(color))
                     Spacer(Modifier.width(4.dp))
                     Text(row.label, Modifier.weight(1f), fontSize = 11.sp, color = Pal.c.foreground, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
-                    Text("$count", fontSize = 10.sp, color = row.color, fontWeight = FontWeight.Bold)
+                    Text("$count", fontSize = 10.sp, color = color, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(3.dp))
                 }
                 days.forEachIndexed { i, d ->
@@ -705,18 +740,31 @@ fun WeeklyTaskGrid(app: AppData) {
                     val future = d.isAfter(today)
                     Box(
                         Modifier.weight(1f).aspectRatio(1f).padding(2.dp).clip(RoundedCornerShape(6.dp))
-                            .background(if (cell.done) row.color else row.color.copy(alpha = if (future) .04f else .10f))
-                            .border(1.dp, row.color.copy(alpha = if (cell.done) .9f else .35f), RoundedCornerShape(6.dp))
+                            .background(if (cell.done) color else color.copy(alpha = if (future) .04f else .10f))
+                            .border(1.dp, color.copy(alpha = if (cell.done) .9f else .35f), RoundedCornerShape(6.dp))
                             .clickable { detail = "${d.format(fmtD("EEE, d MMM"))}\n${cell.note}" },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (cell.done) Text("✓", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                        else if (row.salat != null && cell.note.endsWith("missed")) Text("✗", color = row.color, fontSize = 11.sp)
+                        else if (row.kind == "salat" && cell.note.endsWith("missed")) Text("✗", color = color, fontSize = 11.sp)
                     }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (rows.size < TaskInsights.MAX_ROWS) Text(
+                "+ Add row (${rows.size}/${TaskInsights.MAX_ROWS})",
+                Modifier.clip(RoundedCornerShape(50)).background(Pal.c.primary).clickable { editRow = rows.size }.padding(horizontal = 12.dp, vertical = 7.dp),
+                color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            )
+            if (insights.gridRows != null) Text(
+                "Reset to default rows",
+                Modifier.clip(RoundedCornerShape(50)).background(Pal.c.muted).clickable { TaskInsights.setGridRows(null) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                color = Pal.c.foreground, fontSize = 12.sp,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
         val total = grid.sumOf { day -> day.count { it.done } }
         Text(
             "This week: $total boxes filled · today ${if (offset == 0) grid[days.indexOf(today)].count { it.done } else 0}",
@@ -724,8 +772,73 @@ fun WeeklyTaskGrid(app: AppData) {
         )
         detail?.let { Text(it, fontSize = 13.sp, color = Pal.c.foreground, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).background(Pal.c.muted).padding(10.dp).fillMaxWidth()) }
         Text(
-            "Boxes fill by themselves: salat from your ticks, daily tasks from Simple Time Tracker time (1 min or more) or ticking the task, project tasks from Project Progress ticks. Tap a box for details.",
+            "Tap a task name to change that row (up to ${TaskInsights.MAX_ROWS} rows). Boxes fill by themselves: salat from your ticks, activities from Simple Time Tracker time (1 min or more) or ticking the task, project tasks from Project Progress ticks. Tap a box for details.",
             fontSize = 11.sp, color = Pal.c.mutedForeground, modifier = Modifier.padding(top = 6.dp),
         )
     }
+
+    editRow?.let { idx ->
+        RowEditor(
+            app = app, current = rows.getOrNull(idx), canRemove = idx < rows.size,
+            onSave = { spec ->
+                val list = rows.toMutableList()
+                val withColor = if (spec.color == 0L) spec.copy(color = rows.getOrNull(idx)?.color ?: ROW_COLORS[idx % ROW_COLORS.size]) else spec
+                if (idx < list.size) list[idx] = withColor else list.add(withColor)
+                TaskInsights.setGridRows(list); editRow = null
+            },
+            onRemove = { TaskInsights.setGridRows(rows.filterIndexed { i, _ -> i != idx }); editRow = null },
+            onDismiss = { editRow = null },
+        )
+    }
+}
+
+/** Choose what a weekly-box row shows. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RowEditor(app: AppData, current: GridRowSpec?, canRemove: Boolean, onSave: (GridRowSpec) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    val stt by SimpleTimeTracker.cache.collectAsStateWithLifecycle()
+    var pick by remember { mutableStateOf("") }
+    var color by remember { mutableStateOf(current?.color ?: 0L) }
+    fun save(s: GridRowSpec) = onSave(s.copy(color = color))
+    when (pick) {
+        "activity" -> { ActivityPicker(stt.activities, null, { a -> save(GridRowSpec("activity", "${a.id}", a.name, 0)) }, { pick = "" }, title = "Row: choose an activity"); return }
+        "ppt" -> { PptTaskPicker({ p -> save(GridRowSpec("ppt", "${p.id}", p.title, 0)) }, { pick = "" }); return }
+        "task" -> { PpTaskPicker(app, { t, _ -> save(GridRowSpec("task", t.id, t.title, 0)) }, { pick = "" }); return }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.c.card,
+        title = { Text(if (current == null) "Add a row" else "Change row: ${current.label}", color = Pal.c.foreground, fontSize = 17.sp) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                @Composable fun Opt(t: String, sub: String, onClick: () -> Unit) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp)).background(Pal.c.muted).clickable(onClick = onClick).padding(10.dp)) {
+                        Text(t, color = Pal.c.foreground, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(sub, color = Pal.c.mutedForeground, fontSize = 11.sp)
+                    }
+                }
+                Opt("⏱ Simple Time Tracker activity", "Done when tracked 1 min or more, or its task is ticked") { pick = "activity" }
+                Opt("✅ Progress Pal task", "Done when that task is ticked that day") { pick = "task" }
+                Opt("📁 Project Progress task / subtask", "Done when it (or a subtask under it) is ticked that day") { pick = "ppt" }
+                Text("Salat", color = Pal.c.mutedForeground, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").forEach { s ->
+                        Text(s, Modifier.clip(RoundedCornerShape(50)).background(Pal.c.muted).clickable { save(GridRowSpec("salat", s, s, 0)) }.padding(horizontal = 12.dp, vertical = 6.dp), color = Pal.c.foreground, fontSize = 13.sp)
+                    }
+                    Text("Any project task (auto)", Modifier.clip(RoundedCornerShape(50)).background(Pal.c.muted).clickable { save(GridRowSpec("project", "0", "Project task", 0)) }.padding(horizontal = 12.dp, vertical = 6.dp), color = Pal.c.foreground, fontSize = 13.sp)
+                }
+                Text("Colour", color = Pal.c.mutedForeground, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ROW_COLORS.forEach { c ->
+                        Box(Modifier.size(26.dp).clip(CircleShape).background(Color(c)).border(if (c == color) 3.dp else 0.dp, Pal.c.foreground, CircleShape).clickable {
+                            color = c
+                            if (current != null) onSave(current.copy(color = c))
+                        })
+                    }
+                }
+            }
+        },
+        confirmButton = { if (canRemove) androidx.compose.material3.TextButton(onClick = onRemove) { Text("Remove row", color = Pal.c.destructive) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }

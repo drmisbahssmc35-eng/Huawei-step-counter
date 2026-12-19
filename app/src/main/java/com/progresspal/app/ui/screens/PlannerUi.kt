@@ -233,6 +233,7 @@ fun ActivityPicker(
     title: String = "Choose an activity",
     /** When set, a floating "Projects" button over the list opens Project Progress tasks. */
     onProjects: (() -> Unit)? = null,
+    projectsLabel: String = "📁  Projects — plan a project task or subtask",
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Pal.c.background).safeDrawingPadding().padding(top = 12.dp)) {
@@ -244,7 +245,7 @@ fun ActivityPicker(
             if (onProjects != null) androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = onProjects, containerColor = Color(0xFF2979FF), contentColor = Color.White,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            ) { Text("📁  Projects — plan a project task or subtask", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+            ) { Text(projectsLabel, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
             if (activities.isEmpty()) {
                 Text(
                     "No activities yet. Open Simple Time Tracker once and sync (⟳) so its activities appear here.",

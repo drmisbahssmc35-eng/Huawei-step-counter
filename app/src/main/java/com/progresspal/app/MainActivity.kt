@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.data.Subtasks.init(applicationContext)
         com.progresspal.app.data.WeeklyGoals.init(applicationContext)
         com.progresspal.app.data.IdeaBox.init(applicationContext)
+        com.progresspal.app.data.TaskInsights.init(applicationContext)
         com.progresspal.app.data.WatchTracker.init(applicationContext)
         com.progresspal.app.data.OrthoExam.init(applicationContext)
         com.progresspal.app.data.OrthoCloud.init(applicationContext)
