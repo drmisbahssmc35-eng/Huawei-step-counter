@@ -44,6 +44,7 @@ class PptWidget : AppWidgetProvider() {
 
     companion object {
         fun refresh(context: Context) {
+            PptBoardWidget.refresh(context)
             runCatching {
                 val m = AppWidgetManager.getInstance(context)
                 val ids = m.getAppWidgetIds(ComponentName(context, PptWidget::class.java))
