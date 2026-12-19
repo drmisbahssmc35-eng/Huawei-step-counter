@@ -73,6 +73,7 @@ import com.progresspal.app.ui.components.ProjectCard
 import com.progresspal.app.ui.components.SalatCard
 import com.progresspal.app.ui.components.WeekStrip
 import com.progresspal.app.ui.theme.Brand
+import com.progresspal.app.data.weekStart
 import com.progresspal.app.ui.theme.Pal
 import java.time.LocalDate
 
@@ -141,6 +142,7 @@ fun HomeScreen(
         WeekStrip(selected) { selected = it }
         DailyTaskCard(selected, dailyTasksFor(data, selected)) { onOpenDaily(selected) }
         SalatCard(data, selected)
+        PunctualityHomeCard(data, stt, selected, onOpenAnalytics)
 
         if (projects.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -245,4 +247,33 @@ private fun TimeTrackerFab(stt: SttCache, onClick: () -> Unit, modifier: Modifie
             }
         },
     )
+}
+
+/** Home: today's Punctuality Score (the "Go for …" tasks), e.g. 75% · 3/4, and this week. */
+@Composable
+private fun PunctualityHomeCard(data: com.progresspal.app.data.AppData, stt: com.progresspal.app.data.SttCache, date: java.time.LocalDate, onOpen: () -> Unit) {
+    val (done, due) = remember(data, stt, date) { com.progresspal.app.data.punctualityOn(data, stt, date) }
+    val week = remember(data, stt, date) {
+        val ws = date.weekStart()
+        (0..6).map { ws.plusDays(it.toLong()) }.filter { !it.isAfter(java.time.LocalDate.now()) }
+            .map { com.progresspal.app.data.punctualityOn(data, stt, it) }.fold(0 to 0) { a, b -> (a.first + b.first) to (a.second + b.second) }
+    }
+    if (due == 0 && week.second == 0) return
+    val pct = if (due > 0) done * 100 / due else 0
+    val wPct = if (week.second > 0) week.first * 100 / week.second else 0
+    val c = when { pct >= 100 -> androidx.compose.ui.graphics.Color(0xFF00C853); pct >= 50 -> androidx.compose.ui.graphics.Color(0xFFFFA000); else -> androidx.compose.ui.graphics.Color(0xFFFF5252) }
+    com.progresspal.app.ui.components.AppCard(Modifier.fillMaxWidth().padding(bottom = 16.dp), onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("⏰", fontSize = 26.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Punctuality Score", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Pal.c.foreground)
+                Text("This week $wPct% · ${week.first}/${week.second}", fontSize = 12.sp, color = Pal.c.mutedForeground)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(if (due > 0) "$pct%" else "—", fontSize = 26.sp, fontWeight = FontWeight.Black, color = c)
+                Text("$done/$due", fontSize = 12.sp, color = Pal.c.mutedForeground)
+            }
+        }
+    }
 }

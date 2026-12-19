@@ -78,6 +78,8 @@ import com.progresspal.app.data.productivityEvents
 import com.progresspal.app.data.salatOn
 import com.progresspal.app.data.salatSlot
 import com.progresspal.app.data.salatTasks
+import com.progresspal.app.data.isPunctualityTask
+import com.progresspal.app.data.punctualityOn
 import com.progresspal.app.data.weekStart
 import com.progresspal.app.ui.components.AppCard
 import com.progresspal.app.ui.theme.Pal
@@ -435,6 +437,28 @@ fun AnalyticsScores(app: AppData) {
         "Productivity Score", "⚡", "Each salat = 10 points · each completed task = 1 point",
         listOf(Color(0xFF7C4DFF), Color(0xFF00E5FF)), prod,
     )
+    // Punctuality Score: of the "Go for …" tasks due each day, how many were done (or checked in).
+    val punctFirst = remember(app) {
+        val ids = app.projects.flatMap { it.tasks }.filter { isPunctualityTask(it.title) }
+        ids.minOfOrNull { it.createdAt }?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }?.let { minOf(it, today) } ?: today
+    }
+    val punct = remember(app, stt) {
+        Metric(true, { d -> punctualityOn(app, stt, d).let { Frac(it.first.toDouble(), it.second.toDouble()) } }, null, punctFirst, today, ::pctFmt)
+    }
+    ScoreCard(
+        "Punctuality Score", "⏰", "\"Go for …\" tasks done on time (ticked or checked in) out of those due",
+        listOf(Color(0xFF00C853), Color(0xFF2979FF)), punct, listOf(PMode.DAY, PMode.WEEK, PMode.MONTH, PMode.YEAR, PMode.LIFE),
+    ) {
+        Spacer(Modifier.height(8.dp))
+        fun frac(a: LocalDate, b: LocalDate) = punct.range(a, b).let { "${it.num.roundToInt()}/${it.den.roundToInt()}" }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniTile("Today", frac(today, today), BarColors[2], Modifier.weight(1f))
+            MiniTile("Week", frac(today.weekStart(), today), BarColors[0], Modifier.weight(1f))
+            MiniTile("Month", frac(today.withDayOfMonth(1), today), BarColors[1], Modifier.weight(1f))
+            MiniTile("Year", frac(today.withDayOfYear(1), today), BarColors[3], Modifier.weight(1f))
+            MiniTile("Lifetime", frac(punctFirst, today), BarColors[4], Modifier.weight(1f))
+        }
+    }
     ScoreCard(
         "Planning Score", "📋", "How much of the day (or hour) you planned",
         listOf(Color(0xFF00B8D4), Color(0xFF2979FF)), plan,
@@ -462,6 +486,7 @@ fun AnalyticsScores(app: AppData) {
             .maxWithOrNull(compareBy<Map.Entry<LocalDate, Int>> { it.value }.thenBy { it.key })
             ?.let { it.key.format(fmtD("EEEE, d MMMM yyyy")) to "${it.value} points" }
     }
+    BestPunctualDays(punct, punctFirst, today)
     // Best week (Sat → Fri), best month and best year by total Productivity Score.
     fun <K> bestBy(from: LocalDate, key: (LocalDate) -> K): Pair<K, Int>? =
         events.filter { !it.date.isBefore(from) }.groupBy { key(it.date) }.mapValues { (_, l) -> l.sumOf { it.points } }
@@ -841,4 +866,36 @@ private fun RowEditor(app: AppData, current: GridRowSpec?, canRemove: Boolean, o
         confirmButton = { if (canRemove) androidx.compose.material3.TextButton(onClick = onRemove) { Text("Remove row", color = Pal.c.destructive) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") } },
     )
+}
+
+/** Days that were 100% punctual (every "Go for …" task due that day done), newest first. */
+@Composable
+private fun BestPunctualDays(m: Metric, first: LocalDate, today: LocalDate) {
+    val perfect = remember(m) {
+        generateSequence(today) { it.minusDays(1) }.takeWhile { !it.isBefore(first) }
+            .filter { d -> m.day(d).let { it.den > 0 && it.num >= it.den } }.toList()
+    }
+    var showAll by remember { mutableStateOf(false) }
+    AppCard(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Text("⏰ Best Punctual Days", fontWeight = FontWeight.Black, fontSize = 19.sp, color = Pal.c.foreground)
+        Text("Days you were 100% punctual · ${perfect.size} so far · this month ${perfect.count { !it.isBefore(today.withDayOfMonth(1)) }}", fontSize = 11.sp, color = Pal.c.mutedForeground)
+        Spacer(Modifier.height(8.dp))
+        if (perfect.isEmpty()) Text("No 100% punctual day yet.", fontSize = 13.sp, color = Pal.c.foreground)
+        (if (showAll) perfect else perfect.take(10)).forEachIndexed { i, d ->
+            val c = BarColors[i % BarColors.size]
+            val f = m.day(d)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Brush.horizontalGradient(listOf(c.copy(alpha = .28f), c.copy(alpha = .06f)))).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(d.format(fmtD("EEEE, d MMMM yyyy")), Modifier.weight(1f), color = Pal.c.foreground, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text("100% · ${f.num.roundToInt()}/${f.den.roundToInt()}", color = Pal.c.foreground, fontWeight = FontWeight.Black, fontSize = 13.sp)
+            }
+        }
+        if (perfect.size > 10) Text(
+            if (showAll) "Show less" else "Show all ${perfect.size}",
+            Modifier.padding(top = 6.dp).clickable { showAll = !showAll }, color = Pal.c.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
