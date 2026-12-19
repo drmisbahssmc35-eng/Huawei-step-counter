@@ -215,16 +215,16 @@ class Metric(
     fun value(f: Frac): Double = if (percent) (if (f.den <= 0) 0.0 else f.num / f.den * 100) else f.num
 }
 
-private data class Window(val title: String, val bars: List<TBar>, val canMove: Boolean)
+private data class PWindow(val title: String, val bars: List<TBar>, val canMove: Boolean)
 
 private val fmtD = { p: String -> DateTimeFormatter.ofPattern(p) }
 private fun hourLabel(h: Int) = when { h == 0 -> "12a"; h < 12 -> "${h}a"; h == 12 -> "12p"; else -> "${h - 12}p" }
 
-private fun window(m: Metric, mode: PMode, offset: Int, today: LocalDate): Window = when (mode) {
+private fun window(m: Metric, mode: PMode, offset: Int, today: LocalDate): PWindow = when (mode) {
     PMode.HOUR -> {
         val d = today.plusDays(offset.toLong())
         val nowH = LocalTime.now().hour
-        Window(
+        PWindow(
             if (offset == 0) "Today by hour" else d.format(fmtD("EEE, d MMM yyyy")),
             (0..23).map { h -> TBar(if (h % 3 == 0) hourLabel(h) else "", null, m.value(m.hourFn?.invoke(d, h) ?: Frac()), offset == 0 && h == nowH) },
             true,
@@ -232,7 +232,7 @@ private fun window(m: Metric, mode: PMode, offset: Int, today: LocalDate): Windo
     }
     PMode.DAY -> {
         val s = today.weekStart().plusWeeks(offset.toLong())
-        Window(
+        PWindow(
             "${s.format(fmtD("d MMM"))} – ${s.plusDays(6).format(fmtD("d MMM yyyy"))}",
             (0..6).map { s.plusDays(it.toLong()) }.map { d -> TBar(d.format(fmtD("EEE")), "${d.dayOfMonth}", m.value(m.day(d)), d == today) },
             true,
@@ -241,7 +241,7 @@ private fun window(m: Metric, mode: PMode, offset: Int, today: LocalDate): Windo
     PMode.WEEK -> {
         val end = today.weekStart().plusWeeks(offset.toLong() * 12)
         val weeks = (11 downTo 0).map { end.minusWeeks(it.toLong()) }
-        Window(
+        PWindow(
             "12 weeks to ${end.plusDays(6).format(fmtD("d MMM yyyy"))}",
             weeks.map { w -> TBar(w.format(fmtD("d MMM")), null, m.value(m.range(w, w.plusDays(6))), w == today.weekStart()) },
             true,
@@ -249,7 +249,7 @@ private fun window(m: Metric, mode: PMode, offset: Int, today: LocalDate): Windo
     }
     PMode.MONTH -> {
         val y = today.year + offset
-        Window(
+        PWindow(
             "$y",
             (1..12).map { LocalDate.of(y, it, 1) }.map { mm -> TBar(mm.format(fmtD("MMM")), null, m.value(m.range(mm, mm.withDayOfMonth(mm.lengthOfMonth()))), y == today.year && mm.month == today.month) },
             true,
@@ -257,13 +257,13 @@ private fun window(m: Metric, mode: PMode, offset: Int, today: LocalDate): Windo
     }
     PMode.YEAR -> {
         val years = (minOf(m.first.year, today.year - 4)..today.year).toList()
-        Window("By year", years.map { y -> TBar("$y", null, m.value(m.range(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31))), y == today.year) }, false)
+        PWindow("By year", years.map { y -> TBar("$y", null, m.value(m.range(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31))), y == today.year) }, false)
     }
     PMode.LIFE -> {
         val start = m.first.withDayOfMonth(1)
         val months = generateSequence(start) { it.plusMonths(1) }.takeWhile { !it.isAfter(today) }.toList().takeLast(24)
         var run = m.range(m.first, months.first().minusDays(1))
-        Window(
+        PWindow(
             "Lifetime growth (running total)",
             months.map { mm ->
                 run += m.range(mm, mm.withDayOfMonth(mm.lengthOfMonth()))
