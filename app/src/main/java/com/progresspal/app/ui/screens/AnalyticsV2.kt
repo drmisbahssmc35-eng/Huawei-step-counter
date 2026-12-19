@@ -459,6 +459,27 @@ fun AnalyticsScores(app: AppData) {
             .maxWithOrNull(compareBy<Map.Entry<LocalDate, Int>> { it.value }.thenBy { it.key })
             ?.let { it.key.format(fmtD("EEEE, d MMMM yyyy")) to "${it.value} points" }
     }
+    // Best week (Sat → Fri), best month and best year by total Productivity Score.
+    fun <K> bestBy(from: LocalDate, key: (LocalDate) -> K): Pair<K, Int>? =
+        events.filter { !it.date.isBefore(from) }.groupBy { key(it.date) }.mapValues { (_, l) -> l.sumOf { it.points } }
+            .entries.maxByOrNull { it.value }?.let { it.key to it.value }
+    BestCard(
+        "📅 Best Week", "Your highest Productivity Score in a week (Saturday → Friday)",
+        listOf("This month" to today.withDayOfMonth(1), "This year" to today.withDayOfYear(1), "Lifetime" to LocalDate.MIN),
+    ) { from ->
+        bestBy(from) { it.weekStart() }?.let { (w, v) ->
+            "${w.format(fmtD("EEE d MMM"))} – ${w.plusDays(6).format(fmtD("EEE d MMM yyyy"))}" to "$v points"
+        }
+    }
+    BestCard(
+        "🗓 Best Month", "Your highest Productivity Score in a month",
+        listOf("This year" to today.withDayOfYear(1), "Lifetime" to LocalDate.MIN),
+    ) { from ->
+        bestBy(from) { java.time.YearMonth.from(it) }?.let { (m, v) -> m.format(fmtD("MMMM yyyy")) to "$v points" }
+    }
+    BestCard("🌟 Best Year", "Your highest Productivity Score in a year", listOf("Lifetime" to LocalDate.MIN)) { from ->
+        bestBy(from) { it.year }?.let { (y, v) -> "$y" to "$v points" }
+    }
     BestCard(
         "⏰ Best Hour", "Your most productive hour (most points in one hour)",
         listOf("This week" to today.weekStart(), "This month" to today.withDayOfMonth(1), "This year" to today.withDayOfYear(1), "Lifetime" to LocalDate.MIN),

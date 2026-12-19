@@ -145,7 +145,8 @@ Analytics has two pages:
 3. **Implementation Score** — share of the planned time actually tracked on the planned task, at the planned time.
 4. **Salat Tracker** — the salat streak beads (unchanged), salat performed, salat missed (daily → lifetime) and a salat-wise comparison (Fajr, Dhuhr, Asr, Maghrib, Isha: performed, missed, %; most regular and most missed).
 5. **Best Day** — the highest Productivity Score day this week / month / year / lifetime, with date and weekday.
-6. **Best Hour** — the most productive hour (e.g. 2 pm – 3 pm · Sat, 15 Aug 2026) this week / month / year / lifetime.
+6. **Best Week · Best Month · Best Year** — the highest-scoring week (Sat → Fri), month and year, with dates.
+7. **Best Hour** — the most productive hour (e.g. 2 pm – 3 pm · Sat, 15 Aug 2026) this week / month / year / lifetime.
 The earlier insights follow under "More insights".
 
 **🗓 Weekly task box** — a Saturday → Friday grid of 20 rows: Fajr, Dhuhr, Asr, Maghrib, Isha, Quran Tilawat, Al Hadith, Zikir, Quran Listening, Islamic Lecture, Study, Dr. Vinay Singh Video, Arthroscopy Learning, Approach Learning and 6 project-task rows. Each row has its own colour, and boxes fill by themselves from salat ticks, Simple Time Tracker time (1 min or more), ticked tasks and Project Progress ticks. Tap a box for details; arrows move between weeks.
