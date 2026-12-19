@@ -669,7 +669,6 @@ fun WeeklyTaskGrid(app: AppData) {
         val pptById = ppt.associateBy { it.id }
         val kids = ppt.groupBy { it.parentId }
         fun under(id: Long): Set<Long> { val s = mutableSetOf(id); val q = ArrayDeque(listOf(id)); while (q.isNotEmpty()) kids[q.removeFirst()].orEmpty().forEach { if (s.add(it.id)) q.add(it.id) }; return s }
-        val allTasks = app.projects.flatMap { p -> p.tasks.map { it to p } }.associateBy { it.first.id }
         days.map { d ->
             val ds = d.toString()
             val entries = if (d.isAfter(today)) emptyList() else dailyTasksFor(app, d)
@@ -679,16 +678,13 @@ fun WeeklyTaskGrid(app: AppData) {
             val tracked = (recs + running).filter { it.third >= 60_000 }
             val ticked = entries.filter { it.completed && salatSlot(it.task.title) == null }.map { it.task.title.lowercase() }
             val pptDoneToday = ppt.filter { it.done && it.doneAt != null && Instant.ofEpochMilli(it.doneAt).atZone(zone).toLocalDate() == d }
-            // Project tasks done this day: Project Progress ticks, then one-off project tasks.
+            // Project tasks done this day: only Project Progress Tracker ticks (a project = a Project Progress project).
             val projectDone = pptDoneToday.filter { it.id !in parents }
                 .sortedBy { it.doneAt }.map { n ->
                     var r = n
                     while (true) { val pid = r.parentId ?: break; r = pptById[pid] ?: break }
                     n.title + if (r.id != n.id) "  (${r.title})" else ""
-                } +
-                app.completions.filter { it.completed && it.date == ds }.mapNotNull { allTasks[it.taskId] }
-                    .filter { (t, p) -> p.name != "Daily Tasks" && !t.repeat.isRecurring && salatSlot(t.title) == null }
-                    .map { (t, p) -> "${t.title}  (${p.name})" }.distinct()
+                }
             rows.map { row ->
                 when (row.kind) {
                     "salat" -> when (row.key) {
