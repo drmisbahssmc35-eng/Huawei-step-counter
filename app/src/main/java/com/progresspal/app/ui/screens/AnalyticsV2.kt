@@ -446,6 +446,8 @@ fun AnalyticsScores(app: AppData) {
     val salatModes = listOf(PMode.DAY, PMode.WEEK, PMode.MONTH, PMode.YEAR, PMode.LIFE)
     ScoreCard("Salat performed", "✅", "Prayers performed: daily, weekly, monthly, yearly, lifetime", listOf(Color(0xFF00C853), Color(0xFF00BFA5)), performed, salatModes)
     ScoreCard("Salat missed", "⚠️", "Prayers whose time passed without being ticked", listOf(Color(0xFFFF5252), Color(0xFFFF9100)), missed, salatModes, "missed today")
+    // The salat streak beads and streak cards, unchanged.
+    SalatAnalytics(app)
     SalatWiseCard(salatFirst, today, ::sd)
 
     // ── Best day / best hour ──

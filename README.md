@@ -143,7 +143,7 @@ Analytics has two pages:
 1. **Productivity Score** — each salat = 10, each completed task = 1.
 2. **Planning Score** — share of the day (or hour) that is planned.
 3. **Implementation Score** — share of the planned time actually tracked on the planned task, at the planned time.
-4. **Salat Tracker** — salat performed, salat missed (daily → lifetime) and a salat-wise comparison (Fajr, Dhuhr, Asr, Maghrib, Isha: performed, missed, %; most regular and most missed).
+4. **Salat Tracker** — the salat streak beads (unchanged), salat performed, salat missed (daily → lifetime) and a salat-wise comparison (Fajr, Dhuhr, Asr, Maghrib, Isha: performed, missed, %; most regular and most missed).
 5. **Best Day** — the highest Productivity Score day this week / month / year / lifetime, with date and weekday.
 6. **Best Hour** — the most productive hour (e.g. 2 pm – 3 pm · Sat, 15 Aug 2026) this week / month / year / lifetime.
 The earlier insights follow under "More insights".

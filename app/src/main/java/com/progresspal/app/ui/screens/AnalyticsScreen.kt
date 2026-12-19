@@ -200,7 +200,6 @@ fun AnalyticsScreen(data: AppData, onBack: () -> Unit) {
             }
         }
 
-        SalatAnalytics(data)
 
         // ── Bar chart with tabs ──
         AppCard(Modifier.fillMaxWidth().padding(bottom = 16.dp), corner = 18.dp, padding = 12.dp) {
