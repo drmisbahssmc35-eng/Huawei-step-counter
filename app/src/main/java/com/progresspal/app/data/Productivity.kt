@@ -68,3 +68,8 @@ fun List<PointEvent>.byDay(): Map<LocalDate, DayLevel> =
             plans = l.count { it.kind == PointKind.PLAN },
         )
     }
+
+/** A part of a whole (e.g. minutes done of minutes planned); adds up over days. */
+data class Frac(val num: Double = 0.0, val den: Double = 0.0) {
+    operator fun plus(o: Frac) = Frac(num + o.num, den + o.den)
+}

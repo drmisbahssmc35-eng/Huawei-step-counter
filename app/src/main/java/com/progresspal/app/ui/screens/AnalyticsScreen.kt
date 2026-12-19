@@ -171,9 +171,25 @@ fun AnalyticsScreen(data: AppData, onBack: () -> Unit) {
     Screen {
         ScreenHeader("Analytics", "Your productivity insights", Icons.Filled.BarChart, Pal.c.primary, onBack)
 
-        ProductivityLevelSection(data)
-        PlanScoreSection()
-        ImplementScoreSection()
+        // Two pages: the scores, and the weekly task box.
+        var page by rememberSaveable { mutableStateOf(0) }
+        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("📊 Scores", "🗓 Weekly task box").forEachIndexed { i, t ->
+                Text(
+                    t,
+                    Modifier.weight(1f).clip(RoundedCornerShape(50))
+                        .background(if (page == i) Pal.c.primary else Pal.c.muted)
+                        .clickable { page = i }.padding(vertical = 10.dp),
+                    color = if (page == i) Color.White else Pal.c.foreground, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center,
+                )
+            }
+        }
+        if (page == 1) {
+            WeeklyTaskGrid(data)
+            return@Screen
+        }
+        AnalyticsScores(data)
+        SectionTitle("More insights")
 
         // ── Today: day progress + task progress ──
         run {

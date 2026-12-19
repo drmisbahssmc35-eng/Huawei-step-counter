@@ -134,3 +134,18 @@ Every idea has a **mind map**: the idea is the centre bubble; tap a bubble to se
 ## Planner: plan a project task
 
 When choosing what to plan, a **📁 Projects** button sits at the top of the activity list (clear of the phone's navigation buttons). It opens the Project Progress tracker (unfinished projects, tasks and subtasks at every level, with search); pick a task or subtask to add it to the planner. The plan shows the task's name with its project path, and its time is counted on a Simple Time Tracker activity — the one used last time for that task, one with the same name, or a "Project Task" activity; otherwise you choose one. Double-tapping the plan starts that activity with the task's name as the comment.
+
+## Analytics (redesigned)
+
+Analytics has two pages:
+
+**📊 Scores** — in this order, each with Hourly · Daily · Weekly · Monthly · Yearly · Lifetime charts (bars in blue → teal → green → orange → yellow with a rising trend arrow), plus today / this week / this month / this year / lifetime figures:
+1. **Productivity Score** — each salat = 10, each completed task = 1.
+2. **Planning Score** — share of the day (or hour) that is planned.
+3. **Implementation Score** — share of the planned time actually tracked on the planned task, at the planned time.
+4. **Salat Tracker** — salat performed, salat missed (daily → lifetime) and a salat-wise comparison (Fajr, Dhuhr, Asr, Maghrib, Isha: performed, missed, %; most regular and most missed).
+5. **Best Day** — the highest Productivity Score day this week / month / year / lifetime, with date and weekday.
+6. **Best Hour** — the most productive hour (e.g. 2 pm – 3 pm · Sat, 15 Aug 2026) this week / month / year / lifetime.
+The earlier insights follow under "More insights".
+
+**🗓 Weekly task box** — a Saturday → Friday grid of 20 rows: Fajr, Dhuhr, Asr, Maghrib, Isha, Quran Tilawat, Al Hadith, Zikir, Quran Listening, Islamic Lecture, Study, Dr. Vinay Singh Video, Arthroscopy Learning, Approach Learning and 6 project-task rows. Each row has its own colour, and boxes fill by themselves from salat ticks, Simple Time Tracker time (1 min or more), ticked tasks and Project Progress ticks. Tap a box for details; arrows move between weeks.
