@@ -257,12 +257,12 @@ function newEntry(start, duration){
 /* ---------- Cases recorded by Simple Time Tracker / Progress Pal timers ----------
    Every finished "Operation theatre" record becomes a case here by itself; open it to add the
    operation name, role and the rest. A case you delete is not brought back. */
-const SKEY = "otlog.sttSeen.v1";
+const STT_SEEN_KEY = "otlog.sttSeen.v1";
 const needsDetails = e => e.fromStt && (!e.op || !e.role);
 function importStt(){
   if (!window.AndroidBridge || !AndroidBridge.sttOtRecords) return 0;
   let recs; try{ recs = JSON.parse(AndroidBridge.sttOtRecords()); }catch(err){ return 0; }
-  const seen = new Set(store.get(SKEY, []));
+  const seen = new Set(store.get(STT_SEEN_KEY, []));
   entries.forEach(e => e.sttId && seen.add(e.sttId));
   let n = 0;
   recs.sort((a, b) => a.start - b.start).forEach(r => {
@@ -276,7 +276,7 @@ function importStt(){
     entries.push(e); n++;
   });
   if (n) saveEntries();
-  store.set(SKEY, [...seen]);
+  store.set(STT_SEEN_KEY, [...seen]);
   return n;
 }
 function itemHTML(e){
