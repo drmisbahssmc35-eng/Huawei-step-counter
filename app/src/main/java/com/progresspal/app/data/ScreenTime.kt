@@ -29,6 +29,8 @@ data class ScreenDay(
     val opens: Map<String, Int> = emptyMap(),
     val hours: List<Int> = List(24) { 0 },
     val unlocks: Int = 0,
+    /** Seconds per hour (24) spent in distracting apps (social media, video, games). Empty on days saved before this. */
+    val distract: List<Int> = emptyList(),
 ) {
     val total: Int get() = apps.values.sum()
 }
@@ -124,6 +126,8 @@ object ScreenTime {
         val apps = HashMap<String, Long>()
         val opens = HashMap<String, Int>()
         val hours = LongArray(24)
+        val distract = LongArray(24)
+        val bad = HashMap<String, Boolean>()
         var unlocks = 0
 
         fun add(pkg: String, a: Long, b: Long) {
@@ -137,6 +141,7 @@ object ScreenTime {
                 // Days with a clock change are 23/25 hours long: anything past the 24th hour goes into hour 23.
                 val stop = if (h == 23) to else hourEnd
                 hours[h] += stop - t
+                if (bad.getOrPut(pkg) { runCatching { category(pkg) == -1 }.getOrDefault(false) }) distract[h] += stop - t
                 t = stop
             }
         }
@@ -172,6 +177,7 @@ object ScreenTime {
             opens,
             hours.map { (it / 1000).toInt() },
             unlocks,
+            distract.map { (it / 1000).toInt() },
         )
     }
 

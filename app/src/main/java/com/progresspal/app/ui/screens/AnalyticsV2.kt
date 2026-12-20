@@ -519,6 +519,8 @@ fun AnalyticsScores(app: AppData) {
                 "${clock(h)} – ${clock((h + 1) % 24)} · ${d.format(fmtD("EEE, d MMM yyyy"))}" to "$v points"
             }
     }
+    // ── Most unproductive day / hours / social media hours ──
+    UnproductiveSection(events, stt)
 }
 
 private fun clock(h: Int) = when { h == 0 -> "12 am"; h < 12 -> "$h am"; h == 12 -> "12 pm"; else -> "${h - 12} pm" }
