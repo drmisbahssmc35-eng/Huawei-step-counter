@@ -95,6 +95,34 @@ class ReaderViewModel(app: Application, val bookId: Long, space: com.progresspal
         }
     }
 
+    /** All stamps in this book (for the "Manage stamps" list). */
+    val stamps = MutableStateFlow<List<PdfTools.StampInfo>?>(null)
+
+    fun loadStamps() {
+        val b = book.value ?: return
+        viewModelScope.launch {
+            stamps.value = null
+            stamps.value = runCatching { PdfTools.listStamps(File(b.filePath)) }
+                .onFailure { _events.send(ReaderEvent.Message("Could not read the stamps: ${it.message}")) }
+                .getOrDefault(emptyList())
+        }
+    }
+
+    /** Edits a stamp's date & time ([dateText] like "20 Dec 2026, 01:30 PM"), or deletes it when null. */
+    fun changeStamp(s: PdfTools.StampInfo, dateText: String?) {
+        val b = book.value ?: return
+        viewModelScope.launch {
+            runCatching { PdfTools.changeStamp(File(b.filePath), s, dateText?.let { "READ  $it" }) }
+                .onSuccess {
+                    if (dateText == null) repo.incrementStamps(bookId, -1)
+                    openDocument(b)
+                    _events.send(ReaderEvent.Message(if (dateText == null) "Stamp deleted" else "Stamp changed to $dateText"))
+                    loadStamps()
+                }
+                .onFailure { _events.send(ReaderEvent.Message("Could not change the stamp: ${it.message}")) }
+        }
+    }
+
     override fun onCleared() {
         document.value?.close()
     }

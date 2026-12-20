@@ -127,6 +127,89 @@ object PdfTools {
             }
         }
 
+    /** One date/time stamp found in the PDF: its page (0-based), its place in that page's contents and its text. */
+    data class StampInfo(val page: Int, val streamIndex: Int, val text: String) {
+        /** The date part, e.g. "20 Dec 2026, 01:30 PM". */
+        val dateText: String get() = text.removePrefix("READ").trim()
+    }
+
+    private val TJ_LITERAL = Regex("""\((READ(?:[^()\\]|\\.)*)\)\s*Tj""")
+    private val TJ_HEX = Regex("""<([0-9A-Fa-f\s]+)>\s*Tj""")
+    private val RECT = Regex("""(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re""")
+    private val TF = Regex("""/\S+ ([\d.]+) Tf""")
+
+    private fun unescape(s: String) = s.replace(Regex("""\\(.)""")) { it.groupValues[1] }
+    private fun escape(s: String) = s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    /** The stamp text inside one content stream, or null when the stream is not a stamp. */
+    private fun stampTextIn(content: String): String? {
+        if (!content.contains(" re") || !content.contains("Tj")) return null
+        TJ_LITERAL.find(content)?.let { return unescape(it.groupValues[1]) }
+        TJ_HEX.find(content)?.let { m ->
+            val hex = m.groupValues[1].filter { !it.isWhitespace() }
+            val t = runCatching { String(hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray(), Charsets.ISO_8859_1) }.getOrNull()
+            if (t != null && t.startsWith("READ")) return t
+        }
+        return null
+    }
+
+    private fun contentStreams(page: com.tom_roush.pdfbox.pdmodel.PDPage): List<com.tom_roush.pdfbox.cos.COSStream> {
+        val c = page.cosObject.getDictionaryObject(com.tom_roush.pdfbox.cos.COSName.CONTENTS)
+        return if (c is com.tom_roush.pdfbox.cos.COSArray) (0 until c.size()).map { c.getObject(it) as? com.tom_roush.pdfbox.cos.COSStream ?: com.tom_roush.pdfbox.cos.COSStream() }
+        else emptyList()
+    }
+
+    private fun read(st: com.tom_roush.pdfbox.cos.COSStream): String =
+        runCatching { st.createInputStream().use { String(it.readBytes(), Charsets.ISO_8859_1) } }.getOrDefault("")
+
+    /** Every stamp in the book, page by page. */
+    suspend fun listStamps(file: File): List<StampInfo> = withContext(Dispatchers.IO) {
+        PDDocument.load(file).use { doc ->
+            val out = mutableListOf<StampInfo>()
+            for (i in 0 until doc.numberOfPages) {
+                contentStreams(doc.getPage(i)).forEachIndexed { k, st -> stampTextIn(read(st))?.let { out += StampInfo(i, k, it) } }
+            }
+            out
+        }
+    }
+
+    /**
+     * Changes one stamp's text ([newText] = "READ  dd MMM yyyy, hh:mm a"), or removes the stamp when
+     * [newText] is null. The previous version is kept as `<file>.bak`.
+     */
+    suspend fun changeStamp(file: File, stamp: StampInfo, newText: String?) = withContext(Dispatchers.IO) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        PDDocument.load(file).use { doc ->
+            if (doc.isEncrypted) doc.isAllSecurityToBeRemoved = true
+            val st = contentStreams(doc.getPage(stamp.page)).getOrNull(stamp.streamIndex) ?: error("Stamp not found")
+            val old = read(st)
+            stampTextIn(old) ?: error("Stamp not found")
+            val updated = if (newText == null) {
+                // Keep the "Q" that closes the page's own drawing; drop the stamp itself.
+                if (old.trimStart().startsWith("Q")) "Q\n" else ""
+            } else {
+                val size = TF.find(old)?.groupValues?.get(1)?.toFloatOrNull() ?: 10f
+                val pad = size * 0.55f
+                val boxW = PDType1Font.HELVETICA_BOLD.getStringWidth(newText) / 1000f * size + pad * 2
+                var c = old
+                TJ_LITERAL.find(c)?.let { m -> c = c.replaceRange(m.range, "(${escape(newText)}) Tj") }
+                    ?: TJ_HEX.find(c)?.let { m -> c = c.replaceRange(m.range, "(${escape(newText)}) Tj") }
+                RECT.find(c)?.let { m ->
+                    val (x, y, _, h) = m.destructured
+                    c = c.replaceRange(m.range, "$x $y ${String.format(Locale.US, "%.4f", boxW)} $h re")
+                }
+                c
+            }
+            st.createOutputStream(com.tom_roush.pdfbox.cos.COSName.FLATE_DECODE).use { it.write(updated.toByteArray(Charsets.ISO_8859_1)) }
+            doc.save(tmp)
+        }
+        file.copyTo(File(file.parentFile, file.name + ".bak"), overwrite = true)
+        if (!tmp.renameTo(file)) {
+            tmp.copyTo(file, overwrite = true)
+            tmp.delete()
+        }
+    }
+
     /** Restores the copy saved before the last stamp. */
     suspend fun undoStamp(file: File): Boolean = withContext(Dispatchers.IO) {
         val bak = File(file.parentFile, file.name + ".bak")

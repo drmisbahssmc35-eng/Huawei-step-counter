@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -149,6 +150,7 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMarkComplete: () -> 
                 var zoomed by remember { mutableStateOf(false) }
                 var goTo by remember { mutableStateOf(false) }
                 var menu by remember { mutableStateOf(false) }
+                var manageStamps by remember { mutableStateOf(false) }
 
                 LaunchedEffect(pager.settledPage) {
                     val p = pager.settledPage
@@ -207,6 +209,11 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMarkComplete: () -> 
                                             }
                                             context.startActivity(Intent.createChooser(send, "Share PDF"))
                                         }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Edit / delete stamps") },
+                                        leadingIcon = { Icon(Icons.Rounded.EditCalendar, null) },
+                                        onClick = { menu = false; manageStamps = true; vm.loadStamps() }
                                     )
                                     if (b.status != BookStatus.COMPLETED) {
                                         DropdownMenuItem(
@@ -305,6 +312,79 @@ fun ReaderScreen(vm: ReaderViewModel, onBack: () -> Unit, onMarkComplete: () -> 
                         },
                         dismissButton = { TextButton(onClick = { goTo = false }) { Text("Cancel") } }
                     )
+                }
+
+                if (manageStamps) {
+                    val stamps by vm.stamps.collectAsState()
+                    var editing by remember { mutableStateOf<com.progresspal.app.reading.util.PdfTools.StampInfo?>(null) }
+                    var deleting by remember { mutableStateOf<com.progresspal.app.reading.util.PdfTools.StampInfo?>(null) }
+                    AlertDialog(
+                        onDismissRequest = { manageStamps = false },
+                        title = { Text("Date & time stamps") },
+                        text = {
+                            val list = stamps
+                            when {
+                                list == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    Text("  Reading stamps…")
+                                }
+                                list.isEmpty() -> Text("No stamps in this book yet.")
+                                else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                                    items(list.size) { i ->
+                                        val st = list[i]
+                                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f).clickable {
+                                                scope.launch { pager.scrollToPage(st.page.coerceIn(0, document.pageCount - 1)) }
+                                                manageStamps = false
+                                            }) {
+                                                Text(st.dateText, style = MaterialTheme.typography.bodyLarge)
+                                                Text("Page ${st.page + 1} · tap to open", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            TextButton(onClick = { editing = st }) { Text("Edit") }
+                                            TextButton(onClick = { deleting = st }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { manageStamps = false }) { Text("Close") } },
+                    )
+                    editing?.let { st ->
+                        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", java.util.Locale.ENGLISH)
+                        val parsed = remember(st) { runCatching { java.time.LocalDateTime.parse(st.dateText, fmt) }.getOrNull() ?: java.time.LocalDateTime.now() }
+                        var date by remember(st) { mutableStateOf(parsed.toLocalDate().toString()) }
+                        var time by remember(st) { mutableStateOf(parsed.toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))) }
+                        var err by remember(st) { mutableStateOf<String?>(null) }
+                        AlertDialog(
+                            onDismissRequest = { editing = null },
+                            title = { Text("Edit stamp · page ${st.page + 1}") },
+                            text = {
+                                Column {
+                                    Text("Now: ${st.dateText}", style = MaterialTheme.typography.labelMedium)
+                                    OutlinedTextField(date, { date = it.take(10); err = null }, singleLine = true, label = { Text("Date (yyyy-mm-dd)") }, modifier = Modifier.padding(top = 8.dp))
+                                    OutlinedTextField(time, { time = it.take(5); err = null }, singleLine = true, label = { Text("Time (24 h, hh:mm)") }, modifier = Modifier.padding(top = 8.dp))
+                                    err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium) }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    val dt = runCatching { java.time.LocalDate.parse(date.trim()).atTime(java.time.LocalTime.parse(time.trim())) }.getOrNull()
+                                    if (dt == null) err = "Use a date like 2026-12-20 and a time like 13:30"
+                                    else { vm.changeStamp(st, dt.format(fmt)); editing = null }
+                                }) { Text("Save") }
+                            },
+                            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+                        )
+                    }
+                    deleting?.let { st ->
+                        AlertDialog(
+                            onDismissRequest = { deleting = null },
+                            title = { Text("Delete this stamp?") },
+                            text = { Text("${st.dateText} on page ${st.page + 1} will be removed from the PDF.") },
+                            confirmButton = { TextButton(onClick = { vm.changeStamp(st, null); deleting = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+                            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+                        )
+                    }
                 }
             }
         }
