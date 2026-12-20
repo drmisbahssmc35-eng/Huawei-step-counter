@@ -778,5 +778,9 @@ async function findInChapter(view, q){
 /* Restore the normal bottom padding when leaving the reader. */
 const _render = render;
 render = function(){ $("#main").style.paddingBottom = ""; if (stack[stack.length - 1]?.kind !== "reader") window.onscroll = null; _render(); };
+// Pull in OT cases recorded by the Simple Time Tracker / Progress Pal timers, now and every minute.
+try{ const n0 = importStt(); if (n0) setTimeout(() => toast(`⏱ ${n0} OT case${n0 === 1 ? "" : "s"} added from the timer — add details`), 600); }catch(err){ console.error(err); }
+setInterval(() => { try{ if (importStt() && !stack.length) render(); }catch(err){} }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden){ try{ if (importStt() && !stack.length) render(); }catch(err){} } });
 
 render();

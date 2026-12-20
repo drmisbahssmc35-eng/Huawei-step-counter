@@ -58,6 +58,8 @@ fun OtLogbookScreen(onBack: () -> Unit) {
     val main = remember { Handler(Looper.getMainLooper()) }
     val fileCallback = remember { arrayOfNulls<ValueCallback<Array<Uri>>>(1) }
     val bridge = remember { OtBridge(ctx.applicationContext) }
+    // Fresh Simple Time Tracker records, so finished OT timers show up as cases.
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.progresspal.app.data.SimpleTimeTracker.syncSoon(1) }
     val web = remember {
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx)).build()
         WebView(ctx).apply {
@@ -189,6 +191,23 @@ private class OtBridge(private val ctx: Context) {
     }.getOrNull()
 
     @JavascriptInterface fun pickImages(camera: Boolean) = onPickImages(camera)
+
+    /**
+     * Finished Simple Time Tracker records of an operation-theatre activity (started there or from a
+     * Progress Pal timer), as JSON: [{key, start, end, activity}]. The logbook turns new ones into cases.
+     */
+    @JavascriptInterface
+    fun sttOtRecords(): String {
+        val c = com.progresspal.app.data.SimpleTimeTracker.cache.value
+        val names = c.activities.associate { it.id to it.name }
+        val arr = JSONArray()
+        c.days.values.flatten().forEach { r ->
+            val name = names[r.activityId] ?: r.activityName ?: return@forEach
+            if (!isOtActivity(name) || r.endedAt - r.startedAt < 3 * 60_000) return@forEach
+            arr.put(org.json.JSONObject().put("key", "${r.activityId}:${r.startedAt}").put("start", r.startedAt).put("end", r.endedAt).put("activity", name))
+        }
+        return arr.toString()
+    }
     private val main = Handler(Looper.getMainLooper())
     private val books = HashMap<String, FileChannel>()
     private val fds = HashMap<String, ParcelFileDescriptor>()
@@ -262,4 +281,12 @@ private class OtBridge(private val ctx: Context) {
     }.getOrDefault("")
 
     @JavascriptInterface fun openUrl(url: String) { main.post { openExternal(Uri.parse(url)) } }
+}
+
+/** "Operation theatre", "OT", "Surgery", "অপারেশন" … — an activity that means time in the OT. */
+fun isOtActivity(name: String): Boolean {
+    val n = name.trim().lowercase()
+    if (listOf("learn", "video", "study", "read", "prep", "approach", "course").any { n.contains(it) }) return false
+    return n == "ot" || n.startsWith("ot ") || n.endsWith(" ot") || n.contains(" ot ") || n.contains("o.t") ||
+        n.contains("operation theat") || n.contains("operation") || n.contains("surgery") || n.contains("অপারেশন") || n.contains("ওটি")
 }

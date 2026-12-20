@@ -194,6 +194,12 @@ function renderHome(){
         </div>` : `<button class="btn big block" id="startT">▶ Start OT</button>`}
     </div>
 
+    ${(() => { const w = entries.filter(needsDetails).sort((a,b) => b.start - a.start);
+      return w.length ? `<div class="card" style="border-color:#f5d39a">
+        <h2>⏱ ${w.length} case${w.length === 1 ? "" : "s"} from the timer — add details</h2>
+        <div class="small muted">Recorded automatically from Simple Time Tracker / Progress Pal. Tap one to add the operation name, role and more.</div>
+        ${w.map(e => `<div class="small muted" style="margin-top:6px">${fmtDayHead(dayKey(e.start))}</div>` + itemHTML(e)).join("")}
+      </div>` : ""; })()}
     <div class="card">
       <h2>🏆 Today's achievement</h2>
       <div class="stats">
@@ -248,15 +254,44 @@ function stopTimer(){
 function newEntry(start, duration){
   return {id:null, start, duration, role:"", op:"", studied:"", studyNotes:"", watched:"", videoLinks:"", videoMinutes:"", difficulties:"", learned:""};
 }
+/* ---------- Cases recorded by Simple Time Tracker / Progress Pal timers ----------
+   Every finished "Operation theatre" record becomes a case here by itself; open it to add the
+   operation name, role and the rest. A case you delete is not brought back. */
+const SKEY = "otlog.sttSeen.v1";
+const needsDetails = e => e.fromStt && (!e.op || !e.role);
+function importStt(){
+  if (!window.AndroidBridge || !AndroidBridge.sttOtRecords) return 0;
+  let recs; try{ recs = JSON.parse(AndroidBridge.sttOtRecords()); }catch(err){ return 0; }
+  const seen = new Set(store.get(SKEY, []));
+  entries.forEach(e => e.sttId && seen.add(e.sttId));
+  let n = 0;
+  recs.sort((a, b) => a.start - b.start).forEach(r => {
+    const k = String(r.key);
+    if (seen.has(k)) return;
+    seen.add(k);
+    // Already logged with this app's own OT timer (starts within 15 min): keep that one.
+    if (entries.some(e => !e.fromStt && Math.abs(e.start - r.start) < 15 * 60000)) return;
+    const e = newEntry(r.start, Math.max(1, Math.round((r.end - r.start) / 60000)));
+    e.id = uid(); e.created = Date.now(); e.sttId = k; e.fromStt = r.activity || "Simple Time Tracker";
+    entries.push(e); n++;
+  });
+  if (n) saveEntries();
+  store.set(SKEY, [...seen]);
+  return n;
+}
 function itemHTML(e){
   return `<div class="item" data-id="${e.id}">
     <span class="tag ${esc(e.role)}">${esc(e.role ? e.role[0] : "?")}</span>
-    <div class="t"><b>${esc(e.op || "(no name)")}</b>
+    <div class="t"><b>${esc(e.op || "(no name)")}</b>${needsDetails(e) ? ` <span class="small" style="color:#d97706;font-weight:700">⏱ from timer · tap to add details</span>` : ""}
       <span class="small muted">${fmtTime(e.start)} · ${fmtDur(e.duration)}${e.watched === "Yes" ? " · ▶ video" : ""}${e.studied === "Yes" ? " · 📖 studied" : ""}${e.docs && e.docs.length ? ` · 📎 ${e.docs.length}` : ""}</span></div>
     <span class="muted">›</span></div>`;
 }
 function bindItems(){
-  document.querySelectorAll(".item[data-id]").forEach(el => el.onclick = () => push({kind:"detail", id: el.dataset.id}));
+  document.querySelectorAll(".item[data-id]").forEach(el => el.onclick = () => {
+    const e = entries.find(x => x.id === el.dataset.id);
+    if (e && needsDetails(e)) push({kind:"form", entry: Object.assign({}, e, {docs: (e.docs || []).slice()}), fromStt:true});
+    else push({kind:"detail", id: el.dataset.id});
+  });
 }
 function datalist(){
   const names = [...new Set(entries.map(e => e.op.trim()).filter(Boolean))].sort();
@@ -285,6 +320,7 @@ function renderForm(view){
   $("#title").textContent = e.id ? "Edit case" : "Log this operation";
   const seg = (field, opts, cls="") => `<div class="seg ${cls}" data-field="${field}">${opts.map(o => `<button type="button" data-v="${o}" class="${e[field] === o ? "on" : ""}">${o}</button>`).join("")}</div>`;
   $("#main").innerHTML = `
+    ${view.fromStt ? `<div class="card small" style="background:#fff4e0;border-color:#f5d39a">⏱ Recorded by the <b>${esc(e.fromStt)}</b> timer on ${fmtDate(e.start)}, ${fmtTime(e.start)} — time in OT <b>${fmtDur(e.duration)}</b>. Add the operation name, your role and the other details, then Save.</div>` : ""}
     ${view.fromTimer ? `<div class="card small" style="background:#e9f5ef;border-color:#bfe0cc">✅ Timer stopped — time in OT <b>${fmtDur(e.duration)}</b>${view.prepExcluded ? ` (${fmtDur(view.prepExcluded)} of reading / video during it not counted)` : ""}. Fill in the details below.</div>` : ""}
     <div class="card">
       <label class="f" style="margin-top:0">Your role</label>
