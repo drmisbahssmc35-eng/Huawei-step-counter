@@ -441,6 +441,7 @@ private fun TimelineTab(cache: SttCache, app: AppData, dayEpoch: Long, onOpenTim
     var deleting by remember { mutableStateOf<Any?>(null) }
     var converting by remember { mutableStateOf<Block?>(null) }
     var finishedTap by remember { mutableStateOf<Block?>(null) }
+    var compare by rememberSaveable { mutableStateOf(false) }
 
     val items = blocks.map { b ->
         // An actual block that fulfils a plan gets a ✓.
@@ -500,11 +501,15 @@ private fun TimelineTab(cache: SttCache, app: AppData, dayEpoch: Long, onOpenTim
                     )
                 }
             }
-            if (planOn) TextButton(onClick = { newPlan() }) { Text("+ Plan", color = Pal.c.primary) }
+            TextButton(onClick = { compare = !compare }) {
+                Text(if (compare) "✕ Compare" else "⇄ Compare", color = if (compare) Color(0xFFFF7043) else Pal.c.primary)
+            }
+            if (planOn && !compare) TextButton(onClick = { newPlan() }) { Text("+ Plan", color = Pal.c.primary) }
             Text("Planner", fontSize = 12.sp, color = Pal.c.mutedForeground)
             Switch(checked = planOn, onCheckedChange = { Planner.setEnabled(it) }, modifier = Modifier.padding(start = 4.dp))
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (compare) Box(Modifier.weight(1f).fillMaxWidth()) { CompareDays(cache, day, is24, now, onDay) }
+        else Box(Modifier.weight(1f).fillMaxWidth()) {
             ZoomTimeline(
                 from = from, items = items,
                 nowMs = if (now in from until to) now else null,
@@ -785,5 +790,117 @@ fun timeTrackerSubtitle(cache: SttCache): String {
         running.isNotEmpty() -> "Running: " + running.joinToString(", ")
         cache.activities.isNotEmpty() -> "Today: " + shortDur(cache.days[LocalDate.now().toString()].orEmpty().sumOf { it.endedAt - it.startedAt })
         else -> "Synced with Simple Time Tracker"
+    }
+}
+
+
+/**
+ * Comparison of days: every recorded day of the same weekday (all Tuesdays, all Fridays …) side by
+ * side on one zoomable 24-hour timeline. Swipe sideways for older / newer ones.
+ */
+@Composable
+private fun CompareDays(cache: SttCache, day: LocalDate, is24: Boolean, now: Long, onDay: (Long) -> Unit) {
+    val ctx = LocalContext.current
+    val today = LocalDate.now()
+    var perPage by rememberSaveable { mutableIntStateOf(4) } // 0 = all
+    var page by rememberSaveable(day.dayOfWeek) { mutableIntStateOf(0) } // 0 = newest
+    // How far back to look: to the oldest synced day, at least 12 weeks; grows when you swipe past the end.
+    val oldest = remember(cache.days.keys) { cache.days.keys.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.minOrNull() }
+    var extraWeeks by rememberSaveable(day.dayOfWeek) { mutableIntStateOf(0) }
+    val baseWeeks = oldest?.let { ((day.toEpochDay() - it.toEpochDay()) / 7 + 1).toInt() } ?: 1
+    val weeks = maxOf(baseWeeks, 12) + extraWeeks
+    val latest = generateSequence(minOf(day, today)) { it.minusDays(1) }.first { it.dayOfWeek == day.dayOfWeek }
+    val all = (0 until weeks).map { latest.minusWeeks(it.toLong()) } // newest first
+    val size = if (perPage == 0) all.size else perPage
+    val pages = ((all.size + size - 1) / size).coerceAtLeast(1)
+    val pg = page.coerceIn(0, pages - 1)
+    val shown = all.drop(pg * size).take(size).reversed() // oldest on the left
+    LaunchedEffect(shown) { shown.forEach { d -> if (cache.days[d.toString()] == null) SimpleTimeTracker.syncDay(d) } }
+
+    val base = day.startMs()
+    val byId = cache.activities.associateBy { it.id }
+    val items = mutableListOf<TLItem>()
+    val titles = shown.mapIndexed { col, d ->
+        val f = d.startMs(); val t = d.plusDays(1).startMs(); val shift = base - f
+        var total = 0L
+        cache.days[d.toString()].orEmpty().forEach { r ->
+            val a = r.activityId?.let { byId[it] }
+            val s0 = maxOf(r.startedAt, f); val e0 = minOf(r.endedAt, t)
+            if (e0 <= s0) return@forEach
+            total += e0 - s0
+            val name = a?.name ?: r.activityName ?: "?"
+            items += TLItem(
+                key = Triple(d, name, e0 - s0), start = s0 + shift, end = e0 + shift,
+                color = (a?.color ?: r.activityColor ?: 0xFF888888).asColor(),
+                title = "${iconText(a?.icon ?: r.activityIcon, name)} $name", right = shortDur(e0 - s0),
+                sub = clock(s0, is24) + " - " + clock(e0, is24), column = col,
+            )
+        }
+        if (d == today) cache.running.forEach { r ->
+            val a = byId[r.id] ?: return@forEach
+            val s0 = maxOf(r.startedAt, f); val e0 = minOf(now, t)
+            if (e0 <= s0) return@forEach
+            total += e0 - s0
+            items += TLItem(
+                key = Triple(d, a.name, e0 - s0), start = s0 + shift, end = e0 + shift, color = a.color.asColor(),
+                title = "${iconText(a.icon, a.name)} ${a.name}", right = "▶ " + shortDur(e0 - s0),
+                sub = clock(s0, is24) + " - now", live = true, column = col,
+            )
+        }
+        val label = if (shown.size > 5) DateTimeFormatter.ofPattern("d/M").format(d) else DateTimeFormatter.ofPattern("d MMM").format(d)
+        if (cache.days[d.toString()] == null && d != today) "$label …" else if (shown.size > 5) label else "$label · ${shortDur(total)}"
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        // Weekday chips (Sat → Fri) and how many days side by side.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY, java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.TUESDAY,
+                java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.THURSDAY, java.time.DayOfWeek.FRIDAY).forEach { wd ->
+                val sel = wd == day.dayOfWeek
+                Text(
+                    wd.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US),
+                    Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (sel) Pal.c.primary else Pal.c.muted)
+                        .clickable {
+                            val d = generateSequence(today) { it.minusDays(1) }.first { it.dayOfWeek == wd }
+                            onDay(d.toEpochDay())
+                        }.padding(vertical = 6.dp),
+                    color = if (sel) Color.White else Pal.c.foreground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "All ${day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US)}s · ${shown.firstOrNull()?.let { DateTimeFormatter.ofPattern("d MMM yy").format(it) }} – ${shown.lastOrNull()?.let { DateTimeFormatter.ofPattern("d MMM yy").format(it) }}" +
+                    if (pages > 1) " · swipe for ${if (pg < pages - 1) "older" else "newer"}" else "",
+                Modifier.weight(1f), fontSize = 11.sp, color = Pal.c.mutedForeground, maxLines = 1,
+            )
+            listOf(3, 4, 7, 0).forEach { n ->
+                Text(
+                    if (n == 0) "All" else "$n",
+                    Modifier.padding(start = 4.dp).clip(RoundedCornerShape(50)).background(if (perPage == n) Pal.c.primary.copy(alpha = .25f) else Color.Transparent)
+                        .clickable { perPage = n; page = 0 }.padding(horizontal = 8.dp, vertical = 3.dp),
+                    fontSize = 12.sp, color = Pal.c.foreground, fontWeight = if (perPage == n) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            ZoomTimeline(
+                from = base, items = items,
+                nowMs = null, is24 = is24,
+                lineColor = Pal.c.mutedForeground, labelColor = Pal.c.mutedForeground,
+                onItem = { item ->
+                    @Suppress("UNCHECKED_CAST") val k = item.key as? Triple<LocalDate, String, Long>
+                    if (k != null) toast(ctx, "${DateTimeFormatter.ofPattern("EEE d MMM yyyy").format(k.first)} · ${k.second} · ${dur(k.third)}")
+                },
+                // Swipe right = older days, swipe left = newer days.
+                onSwipeDay = { d ->
+                    if (d < 0) { if (pg >= pages - 1) extraWeeks += size; page = pg + 1 }
+                    else if (pg > 0) page = pg - 1
+                },
+                columns = titles,
+                stateKey = "time_tracker_compare",
+            )
+        }
     }
 }
