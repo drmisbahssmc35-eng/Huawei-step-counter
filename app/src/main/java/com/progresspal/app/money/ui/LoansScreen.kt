@@ -58,30 +58,53 @@ data class ManualLoan(
     val note: String = "",
     /** How much of it has been paid back so far. */
     val repaid: Double = 0.0,
+    /** Fully paid back: left out of the totals. */
+    val paid: Boolean = false,
+)
+
+@Serializable
+data class LoanStore(
+    val manual: List<ManualLoan> = emptyList(),
+    /** Transaction loans marked paid here (the transactions themselves are not changed). */
+    val paidTxns: Set<Long> = emptySet(),
+    /** Transaction loans removed from the loan list (the transactions stay). */
+    val hiddenTxns: Set<Long> = emptySet(),
 )
 
 object LoanBook {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private var file: File? = null
-    private val _data = MutableStateFlow<List<ManualLoan>>(emptyList())
-    val data: StateFlow<List<ManualLoan>> = _data
+    private val _store = MutableStateFlow(LoanStore())
+    val store: StateFlow<LoanStore> = _store
+    val manual: List<ManualLoan> get() = _store.value.manual
 
     fun init(c: Context) {
         if (file != null) return
         val f = File(c.applicationContext.filesDir, "manual_loans.json")
         file = f
-        if (f.exists()) runCatching { _data.value = json.decodeFromString<List<ManualLoan>>(f.readText()) }
+        if (f.exists()) {
+            val t = runCatching { f.readText() }.getOrNull() ?: return
+            _store.value = runCatching { json.decodeFromString<LoanStore>(t) }.getOrNull()
+                ?: runCatching { LoanStore(manual = json.decodeFromString<List<ManualLoan>>(t)) }.getOrNull() ?: LoanStore()
+        }
     }
 
-    private fun save(l: List<ManualLoan>) { _data.value = l; runCatching { file?.writeText(json.encodeToString(l)) } }
-    fun put(m: ManualLoan) = save(if (_data.value.any { it.id == m.id }) _data.value.map { if (it.id == m.id) m else it } else _data.value + m)
-    fun delete(id: String) = save(_data.value.filterNot { it.id == id })
+    private fun save(s: LoanStore) { _store.value = s; runCatching { file?.writeText(json.encodeToString(s)) } }
+    fun put(m: ManualLoan) = _store.value.let { s ->
+        save(s.copy(manual = if (s.manual.any { it.id == m.id }) s.manual.map { if (it.id == m.id) m else it } else s.manual + m))
+    }
+    fun delete(id: String) = _store.value.let { s -> save(s.copy(manual = s.manual.filterNot { it.id == id })) }
+    fun setTxnPaid(id: Long, paid: Boolean) = _store.value.let { s -> save(s.copy(paidTxns = if (paid) s.paidTxns + id else s.paidTxns - id)) }
+    fun hideTxn(id: Long) = _store.value.let { s -> save(s.copy(hiddenTxns = s.hiddenTxns + id, paidTxns = s.paidTxns - id)) }
 }
 
 // ───────────── Reading loans from Money Management transactions ─────────────
 
 /** One loan (from a transaction or a manual entry) and money paid back against it. */
-private class LoanItem(val person: String, val amount: Double, val date: Long, val txnId: Long? = null, val manual: ManualLoan? = null)
+private class LoanItem(val person: String, val amount: Double, val date: Long, val txnId: Long? = null, val manual: ManualLoan? = null, val paid: Boolean = false) {
+    /** Still owed on this loan (0 when paid). */
+    val open: Double get() = if (paid) 0.0 else (amount - (manual?.repaid ?: 0.0)).coerceAtLeast(0.0)
+}
 private class Payback(val person: String, val amount: Double, val date: Long)
 
 private val FROM = Regex("""(?i)(?:loan\s*)?(?:taken\s*)?from\s+(.+)""")
@@ -126,23 +149,23 @@ fun LoansScreen(vm: MainViewModel, nav: NavController) {
     val txns by vm.txns.collectAsStateWithLifecycle()
     val cats by vm.categories.collectAsStateWithLifecycle()
     val card by CreditCards.data.collectAsStateWithLifecycle()
-    val manual by LoanBook.data.collectAsStateWithLifecycle()
+    val store by LoanBook.store.collectAsStateWithLifecycle()
+    val manual = store.manual
     val catMap = remember(cats) { cats.associateBy { it.id } }
 
     fun build(given: Boolean): Pair<List<LoanItem>, List<Payback>> {
-        val loans = txns.filter { val c = catMap[it.categoryId]; (if (given) isGiven(it, c) else isTaken(it, c)) && !isCardLoan(it, c) }
-            .map { LoanItem(personOf(it, catMap[it.categoryId], if (given) TO else FROM), it.amount, it.date, txnId = it.id) } +
-            manual.filter { it.given == given }.map { LoanItem(it.person.trim().ifBlank { "Unknown" }, it.amount, it.date, manual = it) }
+        val loans = txns.filter { val c = catMap[it.categoryId]; (if (given) isGiven(it, c) else isTaken(it, c)) && !isCardLoan(it, c) && it.id !in store.hiddenTxns }
+            .map { LoanItem(personOf(it, catMap[it.categoryId], if (given) TO else FROM), it.amount, it.date, txnId = it.id, paid = it.id in store.paidTxns) } +
+            manual.filter { it.given == given }.map { LoanItem(it.person.trim().ifBlank { "Unknown" }, it.amount, it.date, manual = it, paid = it.paid) }
         val backs = txns.filter { val c = catMap[it.categoryId]; (if (given) isCollected(it, c) else isRepaid(it, c)) && !isCardLoan(it, c) }
-            .map { Payback(personOf(it, catMap[it.categoryId], REPAID), it.amount, it.date) } +
-            manual.filter { it.given == given && it.repaid > 0 }.map { Payback(it.person.trim().ifBlank { "Unknown" }, it.repaid, it.date) }
+            .map { Payback(personOf(it, catMap[it.categoryId], REPAID), it.amount, it.date) }
         return loans to backs
     }
-    val taken = remember(txns, catMap, manual) { build(false) }
-    val given = remember(txns, catMap, manual) { build(true) }
+    val taken = remember(txns, catMap, store) { build(false) }
+    val given = remember(txns, catMap, store) { build(true) }
 
     fun outstanding(p: Pair<List<LoanItem>, List<Payback>>): Double = p.first.groupBy { it.person.lowercase() }.entries.sumOf { (k, l) ->
-        (l.sumOf { it.amount } - p.second.filter { b -> b.person.lowercase() == k || b.person.lowercase().contains(k) }.sumOf { it.amount }).coerceAtLeast(0.0)
+        (l.sumOf { it.open } - p.second.filter { b -> b.person.lowercase() == k || b.person.lowercase().contains(k) }.sumOf { it.amount }).coerceAtLeast(0.0)
     }
     val cardLoan = CreditCards.usedLimit(card) ?: 0.0
     val owe = cardLoan + outstanding(taken)
@@ -223,7 +246,8 @@ private fun PeopleSection(
     val people = loans.groupBy { it.person.lowercase() }.map { (k, l) ->
         val back = backs.filter { it.person.lowercase() == k || it.person.lowercase().contains(k) }.sumOf { it.amount }
         Triple(l.first().person, l.sortedByDescending { it.date }, back)
-    }.sortedByDescending { (_, l, back) -> l.sumOf { it.amount } - back }
+    }.sortedByDescending { (_, l, back) -> l.sumOf { it.open } - back }
+    var deleting by remember { mutableStateOf<LoanItem?>(null) }
     var open by remember { mutableStateOf<String?>(null) }
 
     Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -242,11 +266,12 @@ private fun PeopleSection(
         Text(label, Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
         IconButton(onClick = { if (off < 0) off++ }, enabled = off < 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Later") }
     }
-    val tot = loans.sumOf { it.amount }; val back = backs.sumOf { it.amount }
+    val tot = loans.sumOf { it.amount }
+    val back = backs.sumOf { it.amount } + loans.sumOf { it.amount - it.open }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat("$verb${if (life) "" else " in period"}", tot, accent, Modifier.weight(1f))
         Stat(backVerb.replaceFirstChar { it.uppercase() }, back, Color(0xFF64B5F6), Modifier.weight(1f))
-        if (life) Stat("Outstanding", (tot - back).coerceAtLeast(0.0), Color(0xFFFFB300), Modifier.weight(1f))
+        if (life) Stat("Outstanding", (loans.sumOf { it.open } - backs.sumOf { it.amount }).coerceAtLeast(0.0), Color(0xFFFFB300), Modifier.weight(1f))
         else Stat("Count", loans.size.toDouble(), Color(0xFFB39DDB), Modifier.weight(1f), plain = true)
     }
     if (people.isEmpty()) Text(if (life) empty else "Nothing in this period.", color = Muted, fontSize = 13.sp)
@@ -261,29 +286,71 @@ private fun PeopleSection(
                 Column(Modifier.weight(1f)) {
                     Text(person, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text(
-                        "$verb ৳${Fmt.money(sum)}" + (if (bk > 0) " · $backVerb ৳${Fmt.money(bk)}" else "") +
+                        "$verb ৳${Fmt.money(sum)}" + (list.sumOf { it.amount - it.open }.let { p -> if (bk + p > 0) " · $backVerb ৳${Fmt.money(bk + p)}" else "" }) +
                             " · since ${LocalDate.ofEpochDay(list.minOf { it.date }).format(df)}",
                         color = Muted, fontSize = 12.sp,
                     )
                 }
-                val v = if (life) (sum - bk).coerceAtLeast(0.0) else sum
+                val v = if (life) (list.sumOf { it.open } - bk).coerceAtLeast(0.0) else sum
                 Text("৳" + Fmt.money(v), fontWeight = FontWeight.Black, fontSize = 18.sp, color = accent)
             }
             if (isOpen) list.forEach { e ->
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp).clickable {
-                        if (e.manual != null) onEdit(e.manual) else e.txnId?.let { nav.navigate("txn/$it") }
-                    },
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (e.paid) Color(0xFF1B3A1F) else Color(0xFF2C2C2E)).padding(10.dp),
                 ) {
-                    Text(
-                        LocalDate.ofEpochDay(e.date).format(df) + (if (e.manual != null) " · manual" else "") +
-                            (e.manual?.note?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
-                        Modifier.weight(1f), fontSize = 13.sp, color = Color.White.copy(alpha = .85f),
-                    )
-                    Text("৳" + Fmt.money(e.amount), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            LocalDate.ofEpochDay(e.date).format(df) + (if (e.manual != null) " · manual" else "") +
+                                (e.manual?.note?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                            Modifier.weight(1f), fontSize = 13.sp, color = Color.White.copy(alpha = .85f),
+                        )
+                        if (e.paid) Text("✓ Paid  ", fontSize = 12.sp, color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
+                        Text("৳" + Fmt.money(e.amount), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            textDecoration = if (e.paid) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LoanBtn("✏️ Edit", Color(0xFF64B5F6), Modifier.weight(1f)) {
+                            if (e.manual != null) onEdit(e.manual) else e.txnId?.let { nav.navigate("txn/$it") }
+                        }
+                        LoanBtn("🗑 Delete", Color(0xFFFF6E6E), Modifier.weight(1f)) { deleting = e }
+                        LoanBtn(if (e.paid) "↺ Unpaid" else "✓ Paid", Color(0xFF4CAF50), Modifier.weight(1f)) {
+                            if (e.manual != null) LoanBook.put(e.manual.copy(paid = !e.paid))
+                            else e.txnId?.let { LoanBook.setTxnPaid(it, !e.paid) }
+                        }
+                    }
                 }
             }
         }
+    }
+    deleting?.let { e ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = Color(0xFF1C1C1E),
+            title = { Text("Delete this loan?") },
+            text = {
+                Text(
+                    "${e.person} · ৳${Fmt.money(e.amount)} · ${LocalDate.ofEpochDay(e.date).format(df)}\n\n" +
+                        if (e.manual != null) "This manual entry will be deleted." else "It will be removed from the loan list only. The transaction itself stays in Money Management.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (e.manual != null) LoanBook.delete(e.manual.id) else e.txnId?.let { LoanBook.hideTxn(it) }
+                    deleting = null
+                }) { Text("Delete", color = Color(0xFFFF6E6E)) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun LoanBtn(label: String, c: Color, mod: Modifier, onClick: () -> Unit) {
+    Text(
+        label, mod.clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = .18f)).clickable(onClick = onClick).padding(vertical = 7.dp),
+        color = c, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+    )
     }
 }
 
@@ -297,7 +364,7 @@ private fun Stat(label: String, v: Double, c: Color, mod: Modifier, plain: Boole
 
 @Composable
 private fun ManualDialog(m: ManualLoan, onDismiss: () -> Unit) {
-    val isNew = LoanBook.data.value.none { it.id == m.id }
+    val isNew = LoanBook.manual.none { it.id == m.id }
     var person by remember { mutableStateOf(m.person) }
     var amount by remember { mutableStateOf(if (m.amount > 0) Fmt.money(m.amount).replace(",", "") else "") }
     var repaid by remember { mutableStateOf(if (m.repaid > 0) Fmt.money(m.repaid).replace(",", "") else "") }
