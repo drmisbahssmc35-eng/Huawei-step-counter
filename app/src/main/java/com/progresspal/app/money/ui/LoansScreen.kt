@@ -351,7 +351,6 @@ private fun LoanBtn(label: String, c: Color, mod: Modifier, onClick: () -> Unit)
         label, mod.clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = .18f)).clickable(onClick = onClick).padding(vertical = 7.dp),
         color = c, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
     )
-    }
 }
 
 @Composable
