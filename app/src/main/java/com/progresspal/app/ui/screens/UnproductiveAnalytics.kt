@@ -65,7 +65,7 @@ private fun notProductive(name: String): Boolean {
 private fun unnecessary(name: String): Boolean = notProductive(name) && listOf("sleep", "ঘুম", "nap").none { name.lowercase().contains(it) }
 
 /** Minutes of each STT record falling in each (day, hour). */
-private fun hourMinutes(stt: SttCache, from: LocalDate, to: LocalDate, keep: (String) -> Boolean): HashMap<Pair<LocalDate, Int>, Double> {
+internal fun hourMinutes(stt: SttCache, from: LocalDate, to: LocalDate, keep: (String) -> Boolean): HashMap<Pair<LocalDate, Int>, Double> {
     val zone = ZoneId.systemDefault()
     val names = stt.activities.associate { it.id to it.name }
     val out = HashMap<Pair<LocalDate, Int>, Double>()

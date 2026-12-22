@@ -521,6 +521,8 @@ fun AnalyticsScores(app: AppData) {
     }
     // ── Most unproductive day / hours / social media hours ──
     UnproductiveSection(events, stt)
+    // ── Social media, "Step towards sin", "Destroying your duniya and Akhirah" from the timeline ──
+    WATCHED_HABITS.forEach { HabitSection(stt, it) }
 }
 
 private fun clock(h: Int) = when { h == 0 -> "12 am"; h < 12 -> "$h am"; h == 12 -> "12 pm"; else -> "${h - 12} pm" }
