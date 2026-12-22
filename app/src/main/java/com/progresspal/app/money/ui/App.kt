@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ private val tabs = listOf(
     TabItem("transactions", "Transactions", Icons.Filled.AccountBalanceWallet),
     TabItem("budgets", "Budgets", Icons.Filled.PieChart),
     TabItem("links", "Cards", Icons.Filled.CreditCard),
+    TabItem("loans", "Loans", Icons.Filled.AccountBalance),
     TabItem("account", "Account", Icons.Filled.Person),
 )
 
@@ -88,6 +90,7 @@ fun App(startAdd: Boolean = false, onAddDone: () -> Unit = {}) {
             composable("transactions") { TransactionsScreen(vm, nav) }
             composable("budgets") { BudgetsScreen(vm, nav) }
             composable("links") { LinksScreen(vm, nav) }
+            composable("loans") { LoansScreen(vm, nav) }
             composable("business") { com.progresspal.app.money.business.BusinessScreen { nav.popBackStack() } }
             composable("card") { com.progresspal.app.money.cards.CreditCardScreen { nav.popBackStack() } }
             composable("transfer/{from}", listOf(navArgument("from") { type = NavType.LongType })) {
