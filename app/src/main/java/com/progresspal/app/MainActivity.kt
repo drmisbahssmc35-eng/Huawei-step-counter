@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        QuranLearning.onBack(this)
         AppStore.autoResetRecurring()
         Cloud.pull()
         ProgressWidget.refresh(this)

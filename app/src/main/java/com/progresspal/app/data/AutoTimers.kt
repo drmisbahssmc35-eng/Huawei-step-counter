@@ -14,6 +14,7 @@ object AutoTimers {
 
     val FEATURES = listOf(
         Feature("quran", "Listening Quran", "Listening Quran", "🎧"),
+        Feature("quranlearn", "Quran learning (Rihlatul Arabiyya)", "Learning Quran Course By Rihlatul Arabia", "📖"),
         Feature("lectures", "Islamic Lectures", "Islamic lecture activity", "🎓"),
         Feature("hadith", "Hadith Reading Tracker", "Al Hadith", "📗"),
         Feature("islamic", "Islamic Book Reading Tracker", "Islamic books", "📙"),

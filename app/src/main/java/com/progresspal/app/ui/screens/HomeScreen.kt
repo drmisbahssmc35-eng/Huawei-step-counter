@@ -192,13 +192,7 @@ fun HomeScreen(
             LinkCard(Icons.AutoMirrored.Filled.MenuBook, Brand.purple, "Islamic Book Reading Tracker", "Islamic books · pages per day · goal, streak, statistics", onOpenIslamicBooks)
             LinkCard(Icons.Filled.Fingerprint, Brand.green, "Zikir Tracker", "Tasbih counter · hourly to yearly progress", onOpenZikir)
             val qlCtx = androidx.compose.ui.platform.LocalContext.current
-            LinkCard(Icons.AutoMirrored.Filled.MenuBook, Brand.green, "Quran learning", "Opens Rihlatul Arabiyya", {
-                val launch = qlCtx.packageManager.getLaunchIntentForPackage("com.rihlatularabiyya.twa")
-                runCatching {
-                    if (launch != null) qlCtx.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                    else qlCtx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://rihlatularabiyya.com/?source=app")))
-                }.onFailure { android.widget.Toast.makeText(qlCtx, "Rihlatul Arabiyya app not found", android.widget.Toast.LENGTH_SHORT).show() }
-            })
+            LinkCard(Icons.AutoMirrored.Filled.MenuBook, Brand.green, "Quran learning", "Opens Rihlatul Arabiyya · times it in STT") { com.progresspal.app.QuranLearning.open(qlCtx) }
             LinkCard(Icons.Filled.Headphones, Brand.green, "Listening Quran", "Continue where you stopped · daily listening analytics", onOpenQuran)
             LinkCard(Icons.Filled.School, Brand.blue, "Islamic Lectures", "Your topic playlists · watch time from hours to lifetime", onOpenLectures)
             val stData by com.progresspal.app.data.ScreenTime.data.collectAsStateWithLifecycle()
