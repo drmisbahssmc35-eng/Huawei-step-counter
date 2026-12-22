@@ -67,6 +67,8 @@ class MainActivity : ComponentActivity() {
         com.progresspal.app.data.SimpleTimeTracker.init(applicationContext)
         com.progresspal.app.data.AutoTimers.init(applicationContext)
         com.progresspal.app.data.Planner.init(applicationContext)
+        PlanningCheck.init(applicationContext)
+        PlanningCheck.schedule(applicationContext)
         com.progresspal.app.data.DailyOrder.init(applicationContext)
         com.progresspal.app.data.Portfolio.init(applicationContext)
         com.progresspal.app.data.Subtasks.init(applicationContext)

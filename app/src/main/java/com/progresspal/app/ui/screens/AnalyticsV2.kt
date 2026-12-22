@@ -459,6 +459,40 @@ fun AnalyticsScores(app: AppData) {
             MiniTile("Lifetime", frac(punctFirst, today), BarColors[4], Modifier.weight(1f))
         }
     }
+    // 6-hourly planning: planned at 6 am, 12 pm, 6 pm and 11:30 pm? (4 a day)
+    val ctx6 = androidx.compose.ui.platform.LocalContext.current
+    val sixDone by com.progresspal.app.PlanningCheck.done.collectAsStateWithLifecycle()
+    val sixFirst = remember { com.progresspal.app.PlanningCheck.firstDay(ctx6) }
+    val six = remember(sixDone) {
+        Metric(true, { d -> com.progresspal.app.PlanningCheck.dayScore(d).let { Frac(it.first.toDouble(), it.second.toDouble()) } }, null, sixFirst, today, ::pctFmt)
+    }
+    ScoreCard(
+        "6-hourly Planning Score", "🕕", "Planned the next 6 hours at 6 am · 12 pm · 6 pm · 11:30 pm (4 a day)",
+        listOf(Color(0xFF00E5FF), Color(0xFF7C4DFF)), six, listOf(PMode.DAY, PMode.WEEK, PMode.MONTH, PMode.YEAR, PMode.LIFE),
+    ) {
+        Spacer(Modifier.height(8.dp))
+        fun frac(a: LocalDate, b: LocalDate) = six.range(a, b).let { "${it.num.roundToInt()}/${it.den.roundToInt()}" }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MiniTile("Today", frac(today, today), BarColors[2], Modifier.weight(1f))
+            MiniTile("Week", frac(today.weekStart(), today), BarColors[0], Modifier.weight(1f))
+            MiniTile("Month", frac(today.withDayOfMonth(1), today), BarColors[1], Modifier.weight(1f))
+            MiniTile("Year", frac(today.withDayOfYear(1), today), BarColors[3], Modifier.weight(1f))
+            MiniTile("Lifetime", frac(sixFirst, today), BarColors[4], Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.progresspal.app.PlanningCheck.LABELS.forEachIndexed { i, l ->
+                val ok = "$today#$i" in sixDone
+                val due = !java.time.LocalDateTime.now().isBefore(com.progresspal.app.PlanningCheck.blockStart(today, i))
+                MiniTile(l, if (ok) "✓" else if (due) "✗" else "–", if (ok) Color(0xFF00C853) else if (due) Color(0xFFFF5252) else BarColors[i], Modifier.weight(1f))
+            }
+        }
+        var alarm by remember { mutableStateOf(com.progresspal.app.PlanningCheck.alarmOn(ctx6)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Alarm + \"Plan for next 6 hours\" pop-up", Modifier.weight(1f), fontSize = 13.sp, color = Pal.c.foreground)
+            androidx.compose.material3.Switch(checked = alarm, onCheckedChange = { alarm = it; com.progresspal.app.PlanningCheck.setAlarmOn(ctx6, it) })
+        }
+    }
     ScoreCard(
         "Planning Score", "📋", "How much of the day (or hour) you planned",
         listOf(Color(0xFF00B8D4), Color(0xFF2979FF)), plan,
