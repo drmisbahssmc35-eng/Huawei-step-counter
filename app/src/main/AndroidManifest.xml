@@ -32,6 +32,8 @@
             <category android:name="android.intent.category.HOME" />
         </intent>
         <package android:name="com.razeeman.util.simpletimetracker" />
+        <!-- Quran learning: opens the Rihlatul Arabiyya app -->
+        <package android:name="com.rihlatularabiyya.twa" />
         <!-- Arthroscopy Master: Bengali text-to-speech and opening YouTube / Google links -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
