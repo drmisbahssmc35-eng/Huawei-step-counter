@@ -38,7 +38,7 @@ object WidgetFabs {
         } else views.setViewVisibility(R.id.fab_stt, View.GONE)
         views.setOnClickPendingIntent(R.id.fab_money, PendingIntent.getActivity(
             context, requestBase + 2,
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "money")
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "money?add=true")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         ))

@@ -164,7 +164,12 @@ fun App() {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     val route by pendingRoute.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(route) {
-        route?.let { nav.navigate(it) { launchSingleTop = true }; pendingRoute.value = null }
+        route?.let {
+            // The widget's money button opens "add transaction" even when Money Management is already open.
+            if (it.startsWith("money?add=true")) nav.navigate(it) { popUpTo("money?add={add}") { inclusive = true } }
+            else nav.navigate(it) { launchSingleTop = true }
+            pendingRoute.value = null
+        }
     }
     NavHost(nav, startDestination = "home") {
         composable("home") {
