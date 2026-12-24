@@ -70,9 +70,12 @@ fun TxnEditScreen(vm: MainViewModel, nav: NavController, id: Long) {
             loaded = true
         }
     }
-    // default wallet: first non-archived
+    // Default wallet for a new transaction: "Money bag"; else the selected wallet, else the first one.
+    val moneyBag = L.wallets.firstOrNull { w -> !w.archived && w.name.lowercase().replace(" ", "").let { it.contains("moneybag") || it.contains("মানিব্যাগ") } }?.id
+    var bagApplied by remember { mutableStateOf(false) }
     LaunchedEffect(L.wallets) {
-        if (walletId == 0L || L.walletMap[walletId] == null) walletId = L.wallets.firstOrNull { !it.archived }?.id ?: 0L
+        if (id == 0L && !bagApplied && moneyBag != null) { walletId = moneyBag; bagApplied = true }
+        if (walletId == 0L || L.walletMap[walletId] == null) walletId = moneyBag ?: L.wallets.firstOrNull { !it.archived }?.id ?: 0L
     }
 
     val fromW = L.walletMap[walletId]
