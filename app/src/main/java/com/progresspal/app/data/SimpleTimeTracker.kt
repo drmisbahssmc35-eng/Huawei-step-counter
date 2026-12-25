@@ -298,6 +298,13 @@ object SimpleTimeTracker {
                 if (tid !in c.taskGoals) rules += Triple(tid, aid, (sttGoalMinutes(aid, c) ?: c.autoCompleteMinutes) * 60_000L)
             }
         }
+        // Salat: 1 minute tracked on a prayer's activity (Fajr, Dhuhr / Jumma, Asr, Maghrib, Isha) ticks every
+        // task of that prayer — Daily Tasks, the Salat checklist, any list.
+        val salatActs = c.activities.mapNotNull { a -> salatSlot(a.name)?.let { it to a.id } }
+        if (salatActs.isNotEmpty()) AppStore.data.value.salatTasks().forEach { t ->
+            val slot = salatSlot(t.title) ?: return@forEach
+            salatActs.filter { it.first == slot }.forEach { (_, aid) -> rules += Triple(t.id, aid, 60_000L) }
+        }
         if (rules.isEmpty()) return c
         val done = c.autoDone.toMutableSet()
         val today = LocalDate.now()
@@ -318,6 +325,14 @@ object SimpleTimeTracker {
         // Forget entries older than 60 days.
         val cutoff = today.minusDays(60).toString()
         return c.copy(autoDone = done.filter { it.substringAfterLast(':') >= cutoff })
+    }
+
+    /** Ticks today's tasks whose activity reached its goal (salat after 1 minute), counting the running timer. */
+    fun autoTickNow() {
+        if (!::file.isInitialized) return
+        val c = _cache.value
+        val next = autoComplete(c, listOf(LocalDate.now()))
+        if (next.autoDone != c.autoDone) save(next)
     }
 
     /** The goal shown for a task: its own, or the general minimum for a task paired by name. */

@@ -32,6 +32,7 @@ class LiveService : Service() {
         override fun run() {
             // Every minute: redraw; every 5 minutes: also re-sync with Simple Time Tracker.
             if (ticks++ % 5 == 0) SimpleTimeTracker.syncSoon(1)
+            runCatching { SimpleTimeTracker.autoTickNow() } // salat ticks itself after 1 minute
             refreshWidgets()
             handler.postDelayed(this, 60_000)
         }

@@ -155,6 +155,8 @@ The earlier insights follow under "More insights".
 
 **📁 Project Board widget (full screen)** — long-press the Home screen → Widgets → Progress Pal → *Project Board (full screen)*, and stretch it over the whole screen. Every Project Progress Tracker project is a colourful tile (its own colour) with a progress ring, tasks done (e.g. 3/5), a time bar and time left / overdue; finished projects come last, marked ✓. The header shows an overall ring and counts. Tap a tile to open that project; tap the header to open the tracker. 2 columns, 3 on wide screens.
 
+**🕌 Salat ticks itself after 1 minute** — as soon as 1 minute is tracked in Simple Time Tracker / Progress Pal on a prayer's activity (Fajr, Dhuhr / Salatul Jumma, Asr, Maghrib, Isha — common spellings recognised), every task of that prayer is ticked done for the day: Daily Tasks, the Salat checklist and any other list. Checked every minute while the phone is in use (running timer included) and on every sync. Un-ticking it by hand is respected.
+
 **⏱ Floating stopwatch** — whenever a task starts in Simple Time Tracker or Progress Pal, a small stopwatch (task name + running time, in the task's colour) floats over every screen — home screen and any app — and disappears when it stops. Drag it anywhere (the spot is remembered); tap it to open the timeline. Turn on / allow "Display over other apps" in Time Tracker → Automatic timers → Floating stopwatch. Runs with the live-widgets service.
 
 **👛 Money bag is the default wallet** — a new transaction in Money Management starts with the "Money bag" wallet selected (you can still pick another). The money button on the home-screen floating-button widget opens Money Management straight on **Add transaction** with Money bag selected.
