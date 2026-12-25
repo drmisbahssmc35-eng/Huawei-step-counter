@@ -55,6 +55,31 @@ fun AutoTimersScreen(onBack: () -> Unit) {
                     "the same name), and stopping or leaving it stops the task. Turn a switch off to track that feature by hand.",
                 color = Pal.c.mutedForeground, fontSize = 13.sp,
             )
+            // Floating stopwatch over every screen while a task runs.
+            val fctx = androidx.compose.ui.platform.LocalContext.current
+            val floatOn by com.progresspal.app.FloatingStopwatch.on.collectAsStateWithLifecycle()
+            var allowed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.progresspal.app.FloatingStopwatch.permitted(fctx)) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                com.progresspal.app.FloatingStopwatch.enabled(fctx)
+                while (true) { allowed = com.progresspal.app.FloatingStopwatch.permitted(fctx); kotlinx.coroutines.delay(1500) }
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Pal.c.card).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("⏱", fontSize = 24.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Floating stopwatch", color = Pal.c.foreground, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Starts by itself with any task and floats over every screen · drag to move · tap to open", color = Pal.c.mutedForeground, fontSize = 12.sp)
+                    }
+                    Switch(checked = floatOn, onCheckedChange = {
+                        com.progresspal.app.FloatingStopwatch.setEnabled(fctx, it)
+                        if (it && !allowed) runCatching { fctx.startActivity(com.progresspal.app.FloatingStopwatch.permissionIntent(fctx)) }
+                    })
+                }
+                if (floatOn && !allowed) TextButton(onClick = { runCatching { fctx.startActivity(com.progresspal.app.FloatingStopwatch.permissionIntent(fctx)) } }) {
+                    Text("Allow \"Display over other apps\" for Progress Pal →", color = Pal.c.primary)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { AutoTimers.setAll(true) }) { Text("Turn all on", color = Pal.c.primary) }
                 TextButton(onClick = { AutoTimers.setAll(false) }) { Text("Turn all off", color = Pal.c.primary) }

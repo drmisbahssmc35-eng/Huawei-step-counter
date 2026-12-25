@@ -66,12 +66,14 @@ class LiveService : Service() {
             ContextCompat.RECEIVER_EXPORTED,
         )
         handler.post(tick)
+        FloatingStopwatch.attach(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        FloatingStopwatch.detach()
         runCatching { unregisterReceiver(events) }
         super.onDestroy()
     }
